@@ -23,8 +23,14 @@ import Input from "../components/atoms/Input";
 import FormField from "../components/molecules/FormField";
 
 const ESTADOS_REC = ["Pendiente", "Asignada", "En Recoleccion", "Finalizada"];
+const LOGISTICS_TABS = [
+  { id: "solicitudes", label: "Solicitudes y Lotes" },
+  { id: "inventario", label: "Inventario" },
+  { id: "centros", label: "Centros y Transferencias" },
+] as const;
 
 const SolicitudesLotesPage: React.FC = () => {
+  const [tab, setTab] = useState<"solicitudes" | "inventario" | "centros">("solicitudes");
   const { user } = useAuth();
   const [solicitudes, setSolicitudes] = useState<SolicitudDTO[]>([]);
   const [lotes, setLotes] = useState<LoteDTO[]>([]);
@@ -80,7 +86,7 @@ const SolicitudesLotesPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error(err);
-      setErrorMsg("Error cargando módulos de logística y stock desde la base de datos.");
+      setErrorMsg("No se pudo cargar la información de logística.");
     } finally {
       setLoading(false);
     }
@@ -145,17 +151,13 @@ const SolicitudesLotesPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D6E3DC] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pb-2">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#EBF2EE] text-[#274C3D] text-xs font-bold uppercase tracking-wider mb-2 border border-[#C5D8CF]">
-            <Truck className="w-3.5 h-3.5 text-[#274C3D]" />
-            Logística RAEE · Solicitudes, Lotes & Stock
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1F2925] tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Gestión de Solicitudes, Lotes e Inventario
           </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Control de entrada por solicitudes de retiro, conformación de lotes y existencias atómicas por centro de acopio y categoría de base de datos.
+          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
+            Organiza solicitudes, lotes, inventario y movimientos entre centros.
           </p>
         </div>
 
@@ -196,20 +198,41 @@ const SolicitudesLotesPage: React.FC = () => {
         </div>
       )}
 
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+        <nav className="flex flex-wrap items-center gap-2" aria-label="Secciones de logística">
+          {LOGISTICS_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={tab === item.id}
+              onClick={() => setTab(item.id)}
+              className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer ${
+                tab === item.id
+                  ? "bg-[#274C3D] text-white shadow-xs"
+                  : "bg-[#F8FAF9] text-[#274C3D] border border-slate-200/80 hover:bg-[#EBF2EE]"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+
       {loading && solicitudes.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-[#D6E3DC] p-12 text-center">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-12 text-center">
           <div className="w-8 h-8 rounded-full border-3 border-[#274C3D] border-t-transparent animate-spin mx-auto" />
         </div>
       ) : (
         <>
           {/* Grid de Solicitudes y Lotes */}
+          {tab === "solicitudes" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Package className="w-5 h-5 text-[#274C3D]" />
                   <h2 className="text-base font-bold text-[#1F2925]">
-                    Solicitudes de Recolección (SOLICITUD)
+                    Solicitudes de recolección
                   </h2>
                 </div>
                 <span className="text-xs font-bold text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
@@ -251,12 +274,12 @@ const SolicitudesLotesPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Boxes className="w-5 h-5 text-[#274C3D]" />
                   <h2 className="text-base font-bold text-[#1F2925]">
-                    Lotes de Agrupación (LOTE)
+                    Lotes
                   </h2>
                 </div>
                 <span className="text-xs font-bold text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
@@ -296,16 +319,15 @@ const SolicitudesLotesPage: React.FC = () => {
               </div>
             </div>
           </div>
+          )}
 
           {/* Inventario */}
-          <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+          {tab === "inventario" && (
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
-                  Tabla INVENTARIO · Control Físico de Existencias
-                </span>
                 <h2 className="text-base font-bold text-[#1F2925] mt-1">
-                  Inventario Atómico por Centro y Categoría
+                  Inventario por centro y categoría
                 </h2>
               </div>
               <span className="text-xs text-slate-500">
@@ -345,14 +367,17 @@ const SolicitudesLotesPage: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
 
           {/* Centros */}
-          <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+          {tab === "centros" && (
+          <>
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Building className="w-5 h-5 text-[#274C3D]" />
                 <h2 className="text-base font-bold text-[#1F2925]">
-                  Infraestructura de Centros de la Red (CENTRO)
+                  Centros de la red
                 </h2>
               </div>
               <span className="text-xs text-slate-500">
@@ -367,7 +392,7 @@ const SolicitudesLotesPage: React.FC = () => {
               {catalogos?.centros.map((c) => (
                 <div
                   key={c.id_centro}
-                  className="p-5 rounded-3xl bg-[#F8FAF9] border border-[#D6E3DC] space-y-2 hover:border-[#274C3D] transition-all"
+                  className="p-5 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs space-y-2 hover:border-[#274C3D] transition-all"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-bold text-[#274C3D] bg-[#EBF2EE] px-2 py-0.5 rounded-lg border border-[#C5D8CF]">
@@ -379,7 +404,7 @@ const SolicitudesLotesPage: React.FC = () => {
                     {c.nombre_centro}
                   </h3>
                   <p className="text-xs text-slate-600">{c.nombre_tipo_centro}</p>
-                  <div className="pt-2 flex items-center justify-between text-xs border-t border-[#D6E3DC]">
+                  <div className="pt-2 flex items-center justify-between text-xs border-t border-slate-200/80">
                     <span className="text-slate-500">Capacidad Máxima:</span>
                     <span className="font-bold text-[#274C3D]">{c.capacidad_max_ton} ton</span>
                   </div>
@@ -389,11 +414,11 @@ const SolicitudesLotesPage: React.FC = () => {
           </div>
 
           {/* Transferencias */}
-          <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#1F2925] flex items-center gap-2">
                 <Truck className="w-5 h-5 text-[#274C3D]" />
-                <span>Transferencias Logísticas Inter-Centro (TRANSFERENCIA_MOVIMIENTO)</span>
+                <span>Transferencias</span>
               </h2>
               <span className="text-xs text-slate-500">
                 {transferencias.length} Movimientos Registrados
@@ -404,7 +429,6 @@ const SolicitudesLotesPage: React.FC = () => {
               <table className="w-full text-xs text-left">
                 <thead className="bg-[#F2F7F4] text-[#274C3D] uppercase text-[10px] tracking-wider font-bold">
                   <tr>
-                    <th className="py-2.5 px-3 rounded-l-xl">Movimiento (UUID)</th>
                     <th className="py-2.5 px-3">Dispositivo</th>
                     <th className="py-2.5 px-3">Ruta Logística</th>
                     <th className="py-2.5 px-3">Estado</th>
@@ -414,9 +438,6 @@ const SolicitudesLotesPage: React.FC = () => {
                 <tbody className="divide-y divide-[#EBF2EE]">
                   {transferencias.map((t) => (
                     <tr key={t.id_movimiento} className="hover:bg-[#F9FCFA]">
-                      <td className="py-2.5 px-3 font-mono font-bold text-[#274C3D]">
-                        {t.id_movimiento.slice(0, 8)}...
-                      </td>
                       <td className="py-2.5 px-3">
                         <span className="font-mono font-bold text-[#1F2925]">{t.num_serie}</span>
                         <span className="text-slate-500 block text-[10px]">
@@ -442,13 +463,15 @@ const SolicitudesLotesPage: React.FC = () => {
               </table>
             </div>
           </div>
+          </>
+          )}
         </>
       )}
 
       {/* MODAL 1: Nueva Solicitud */}
       {modalSol && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">
               Registrar Nueva Solicitud de Recolección
             </h3>
@@ -467,7 +490,7 @@ const SolicitudesLotesPage: React.FC = () => {
                   value={idCentroSol}
                   onChange={(e) => setIdCentroSol(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {catalogos?.centros.map((c) => (
                     <option key={c.id_centro} value={c.id_centro}>
@@ -481,7 +504,7 @@ const SolicitudesLotesPage: React.FC = () => {
                 <select
                   value={estadoSol}
                   onChange={(e) => setEstadoSol(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {ESTADOS_REC.map((est) => (
                     <option key={est} value={est}>
@@ -507,7 +530,7 @@ const SolicitudesLotesPage: React.FC = () => {
       {/* MODAL 2: Nuevo Lote */}
       {modalLote && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">Crear Nuevo Lote de RAEE</h3>
             <form onSubmit={handleCrearLote} className="space-y-4 text-xs">
               <FormField label="Código de Lote">
@@ -524,7 +547,7 @@ const SolicitudesLotesPage: React.FC = () => {
                   value={idSolLote}
                   onChange={(e) => setIdSolLote(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {solicitudes.map((s) => (
                     <option key={s.id_solicitud} value={s.id_solicitud}>
@@ -550,7 +573,7 @@ const SolicitudesLotesPage: React.FC = () => {
       {/* MODAL 3: Ajuste de Inventario */}
       {modalStock && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">Ajuste de Stock en Inventario</h3>
             <form onSubmit={handleAjusteInventario} className="space-y-4 text-xs">
               <FormField label="Centro de Acopio / Planta">
@@ -558,7 +581,7 @@ const SolicitudesLotesPage: React.FC = () => {
                   value={idCentroStock}
                   onChange={(e) => setIdCentroStock(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {catalogos?.centros.map((c) => (
                     <option key={c.id_centro} value={c.id_centro}>
@@ -568,12 +591,12 @@ const SolicitudesLotesPage: React.FC = () => {
                 </select>
               </FormField>
 
-              <FormField label="Categoría de RAEE (desde BD)">
+              <FormField label="Categoría de RAEE">
                 <select
                   value={idCatStock}
                   onChange={(e) => setIdCatStock(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {catalogos?.categorias.map((cat) => (
                     <option key={cat.id_categoria} value={cat.id_categoria}>

@@ -66,7 +66,7 @@ const AuthPage: React.FC = () => {
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          "Correo no encontrado en la base de datos de EcoRAEE."
+          "No encontramos una cuenta con ese correo."
       );
     } finally {
       setLoading(false);
@@ -101,7 +101,7 @@ const AuthPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F8FAF9] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-3">
-        <div className="w-14 h-14 rounded-3xl bg-[#274C3D] flex items-center justify-center text-white shadow-md mx-auto">
+        <div className="w-14 h-14 rounded-2xl bg-[#274C3D] flex items-center justify-center text-white shadow-md mx-auto">
           <Recycle className="w-8 h-8 text-emerald-300" />
         </div>
         <div>
@@ -109,17 +109,17 @@ const AuthPage: React.FC = () => {
             EcoRAEE <span className="text-[#274C3D]">Cloud</span>
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-1">
-            Plataforma de Trazabilidad Circular RAEE · DTOs, UUID & AWS Cloud
+            Plataforma de gestión y trazabilidad de residuos electrónicos
           </p>
         </div>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-4xl space-y-8">
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
-                Usuarios Registrados en Base de Datos
+                Acceso rápido
               </span>
               <h2 className="text-base font-bold text-[#1F2925] mt-1">
                 Selecciona un Actor para Iniciar Sesión Directa
@@ -138,7 +138,7 @@ const AuthPage: React.FC = () => {
                   className={`p-4 rounded-2xl text-left border transition-all cursor-pointer space-y-2 ${
                     isSelected
                       ? "bg-[#EBF2EE] border-[#274C3D] ring-2 ring-[#274C3D]/20 shadow-xs"
-                      : "bg-[#F8FAF9] border-[#D6E3DC] hover:border-[#274C3D] hover:bg-white"
+                      : "bg-[#F8FAF9] border-slate-200/80 shadow-xs hover:border-[#274C3D] hover:bg-white"
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -152,7 +152,7 @@ const AuthPage: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                  <div className="pt-1 border-t border-[#D6E3DC]/60 flex items-center justify-between">
+                  <div className="pt-1 border-t border-slate-200/80 flex items-center justify-between">
                     <span className="text-[10px] font-bold text-[#274C3D] truncate">
                       {u.nombre_rol}
                     </span>
@@ -164,7 +164,7 @@ const AuthPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D6E3DC] shadow-xs max-w-lg mx-auto space-y-6">
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-xs max-w-lg mx-auto space-y-6">
           <div className="flex items-center justify-center gap-2 border-b border-[#EBF2EE] pb-4">
             <button
               onClick={() => setMode("login")}
@@ -238,7 +238,7 @@ const AuthPage: React.FC = () => {
                   value={idOrgReg}
                   onChange={(e) => setIdOrgReg(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {organizaciones.map((o) => (
                     <option key={o.id_organizacion} value={o.id_organizacion}>
@@ -253,7 +253,7 @@ const AuthPage: React.FC = () => {
                   value={idRolReg}
                   onChange={(e) => setIdRolReg(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {roles.map((r) => (
                     <option key={r.id_rol} value={r.id_rol}>

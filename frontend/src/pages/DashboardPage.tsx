@@ -11,7 +11,6 @@ import {
   Plus,
   Check,
   ArrowRight,
-  Activity,
   Layers,
   FileSpreadsheet,
   ShieldAlert,
@@ -90,7 +89,7 @@ const DashboardPage: React.FC = () => {
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 space-y-4">
         <div className="w-12 h-12 rounded-2xl border-4 border-[#274C3D] border-t-transparent animate-spin" />
         <p className="text-sm font-semibold text-[#274C3D]">
-          Cargando métricas y consultas analíticas de EcoRAEE...
+          Cargando resumen operativo...
         </p>
       </div>
     );
@@ -118,17 +117,13 @@ const DashboardPage: React.FC = () => {
       )}
 
       {/* Banner */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D6E3DC] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pb-2">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#EBF2EE] text-[#274C3D] text-xs font-bold uppercase tracking-wider mb-2 border border-[#C5D8CF]">
-            <Activity className="w-3.5 h-3.5 text-[#274C3D]" />
-            EcoRAEE Cloud · Panel de Control & AWS Ready
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1F2925] tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Trazabilidad Integral de Residuos RAEE
           </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Base de datos SQL Server / AWS RDS con UUIDs, API REST con DTOs en FastAPI (EC2), evidencias en AWS S3 y catálogos controlados de Categorías y Objetos.
+          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
+            Resumen operativo de equipos, evaluaciones técnicas y alertas activas.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -152,7 +147,7 @@ const DashboardPage: React.FC = () => {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-3">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-[#527063]">
               Total RAEE en Sistema
@@ -178,7 +173,7 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-3">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-[#527063]">
               Evaluados Técnicamente
@@ -207,7 +202,7 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-3">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-[#527063]">
               Stock en Almacén
@@ -227,7 +222,7 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-3">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-[#527063]">
               Alertas del Sistema
@@ -250,7 +245,7 @@ const DashboardPage: React.FC = () => {
       </div>
 
       {/* Distribución por Clasificación Circular */}
-      <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-[#274C3D]" />
@@ -267,7 +262,7 @@ const DashboardPage: React.FC = () => {
           {Object.entries(data?.distribucion_clasificacion || {}).map(([clave, cant]) => (
             <div
               key={clave}
-              className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] space-y-1"
+              className="p-4 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs space-y-1"
             >
               <span className="text-xs font-bold uppercase text-[#527063] block truncate">
                 {clave}
@@ -285,12 +280,9 @@ const DashboardPage: React.FC = () => {
 
       {/* Consultas Analíticas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
-                Consulta Analítica #2
-              </span>
               <h3 className="text-base font-bold text-[#1F2925] mt-1">
                 Dispositivos por Centro y Estado Actual
               </h3>
@@ -328,12 +320,9 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
-                Consulta Analítica #3
-              </span>
               <h3 className="text-base font-bold text-[#1F2925] mt-1">
                 Categoría vs Clasificación Técnica
               </h3>
@@ -373,7 +362,7 @@ const DashboardPage: React.FC = () => {
       </div>
 
       {/* Pendientes de Evaluación */}
-      <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200">
@@ -397,7 +386,7 @@ const DashboardPage: React.FC = () => {
               <thead className="bg-[#F2F7F4] text-[#274C3D] uppercase text-[10px] tracking-wider">
                 <tr>
                   <th className="py-2.5 px-3 rounded-l-xl">Serie</th>
-                  <th className="py-2.5 px-3">Objeto (BD)</th>
+                  <th className="py-2.5 px-3">Equipo</th>
                   <th className="py-2.5 px-3">Categoría</th>
                   <th className="py-2.5 px-3">Lote</th>
                   <th className="py-2.5 px-3 rounded-r-xl text-right">Acción</th>
@@ -439,7 +428,7 @@ const DashboardPage: React.FC = () => {
 
       {/* Alertas y Auditoría */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="w-5 h-5 text-amber-600" />
@@ -498,22 +487,22 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="w-5 h-5 text-[#274C3D]" />
               <h3 className="text-base font-bold text-[#1F2925]">
-                Registro de Auditoría (AUDITORIA)
+                Actividad reciente
               </h3>
             </div>
             <span className="text-xs text-slate-500">Últimos eventos registrados</span>
           </div>
 
           <div className="space-y-2">
-            {data?.auditoria.map((aud) => (
+            {data?.auditoria.slice(0, 8).map((aud) => (
               <div
                 key={aud.id_auditoria}
-                className="p-3 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] text-xs space-y-1"
+                className="p-3 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs text-xs space-y-1"
               >
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-[#274C3D] uppercase">
@@ -536,7 +525,7 @@ const DashboardPage: React.FC = () => {
       {/* MODAL: Nueva Alerta */}
       {mostrarModalAlerta && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">
               Generar Alerta de Capacidad / Logística
             </h3>
@@ -560,7 +549,7 @@ const DashboardPage: React.FC = () => {
                 <select
                   value={nivelCriticidad}
                   onChange={(e) => setNivelCriticidad(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-sm rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-sm rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   <option value="Baja">Baja - Informativa</option>
                   <option value="Media">Media - Atención Logística</option>
@@ -577,7 +566,7 @@ const DashboardPage: React.FC = () => {
                   value={idCentroAlerta}
                   onChange={(e) => setIdCentroAlerta(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-sm rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-sm rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {centros.map((c) => (
                     <option key={c.id_centro} value={c.id_centro}>

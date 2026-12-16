@@ -16,12 +16,12 @@ import Button from "../atoms/Button";
 import { useAuth } from "../../context/AuthContext";
 
 const NAV_ITEMS = [
-  { path: "/", label: "Dashboard", icon: LayoutDashboard },
-  { path: "/catalogos", label: "Catálogos (Obj & Cat)", icon: FolderTree },
+  { path: "/", label: "Inicio", icon: LayoutDashboard },
+  { path: "/catalogos", label: "Catálogos", icon: FolderTree },
   { path: "/dispositivos", label: "Dispositivos", icon: Cpu },
-  { path: "/logistica", label: "Solicitudes & Stock", icon: Truck },
-  { path: "/red-flujo", label: "Red de Flujo", icon: Network },
-  { path: "/usuarios", label: "Actores & Roles", icon: Users },
+  { path: "/logistica", label: "Logística", icon: Truck },
+  { path: "/red-flujo", label: "Red Logística", icon: Network },
+  { path: "/usuarios", label: "Usuarios", icon: Users },
 ];
 
 const Navbar: React.FC = () => {
@@ -30,7 +30,7 @@ const Navbar: React.FC = () => {
   const navigate = useNavigate();
 
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-[#D6E3DC] px-4 sm:px-6 py-3 shadow-xs">
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3 shadow-xs">
       <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
         <Link to="/" className="flex items-center gap-3 group">
           <div className="w-10 h-10 rounded-2xl bg-[#274C3D] flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
@@ -41,7 +41,7 @@ const Navbar: React.FC = () => {
               EcoRAEE <span className="text-[#274C3D]">Cloud</span>
             </span>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-[#527063]">
-              AWS Ready · DTOs & UUID
+              Gestión Circular RAEE
             </span>
           </div>
         </Link>
@@ -69,11 +69,11 @@ const Navbar: React.FC = () => {
 
         <div className="flex items-center gap-3">
           {user ? (
-            <div className="flex items-center gap-3 pl-3 border-l border-[#D6E3DC]">
+            <div className="flex items-center gap-3 pl-3 border-l border-slate-200/80">
               <Link
                 to="/auth"
                 title="Cambiar de rol o usuario"
-                className="flex items-center gap-2.5 hover:opacity-90 transition-opacity bg-[#F2F7F4] hover:bg-[#EBF2EE] px-3 py-1.5 rounded-2xl border border-[#D6E3DC]"
+                className="flex items-center gap-2.5 hover:opacity-90 transition-opacity bg-[#F2F7F4] hover:bg-[#EBF2EE] px-3 py-1.5 rounded-2xl border border-slate-200/80"
               >
                 <Avatar name={user.nombre} size="sm" />
                 <div className="hidden md:block text-left">

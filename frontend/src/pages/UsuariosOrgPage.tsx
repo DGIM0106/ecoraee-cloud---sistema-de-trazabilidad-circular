@@ -42,7 +42,7 @@ const UsuariosOrgPage: React.FC = () => {
       if (rRes.data.length > 0) setIdRolUser((p) => p || rRes.data[0].id_rol);
     } catch (err) {
       console.error(err);
-      setErrorMsg("Error cargando el directorio de usuarios y organizaciones desde la BD.");
+      setErrorMsg("No se pudo cargar el directorio de usuarios y organizaciones.");
     } finally {
       setLoading(false);
     }
@@ -102,17 +102,13 @@ const UsuariosOrgPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D6E3DC] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pb-2">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#EBF2EE] text-[#274C3D] text-xs font-bold uppercase tracking-wider mb-2 border border-[#C5D8CF]">
-            <Shield className="w-3.5 h-3.5 text-[#274C3D]" />
-            Seguridad RBAC · Actores, Organizaciones & Roles (UUID)
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1F2925] tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Directorio de Actores y Organizaciones
           </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Control de identidades, perfiles de acceso basados en rol (RBAC) y entidades jurídicas participantes en la cadena de economía circular.
+          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
+            Gestiona usuarios, perfiles de acceso y organizaciones.
           </p>
         </div>
 
@@ -136,18 +132,18 @@ const UsuariosOrgPage: React.FC = () => {
       )}
 
       {loading && usuarios.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-[#D6E3DC] p-12 text-center">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-12 text-center">
           <div className="w-8 h-8 rounded-full border-3 border-[#274C3D] border-t-transparent animate-spin mx-auto" />
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Users className="w-5 h-5 text-[#274C3D]" />
                   <h2 className="text-base font-bold text-[#1F2925]">
-                    Usuarios y Perfiles de Acceso (USUARIO)
+                    Usuarios y perfiles de acceso
                   </h2>
                 </div>
                 <span className="text-xs font-bold text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
@@ -180,7 +176,7 @@ const UsuariosOrgPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-[#274C3D]" />
@@ -195,9 +191,9 @@ const UsuariosOrgPage: React.FC = () => {
                 {organizaciones.map((org) => (
                   <div
                     key={org.id_organizacion}
-                    className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] space-y-1.5"
+                    className="p-4 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs space-y-1.5"
                   >
-                    <span className="font-mono text-xs font-bold text-[#274C3D] bg-white px-2 py-0.5 rounded-lg border border-[#D6E3DC]">
+                    <span className="font-mono text-xs font-bold text-[#274C3D] bg-white px-2 py-0.5 rounded-lg border border-slate-200/80">
                       RUC: {org.ruc}
                     </span>
                     <h3 className="text-xs font-bold text-[#1F2925]">{org.razon_social}</h3>
@@ -208,12 +204,12 @@ const UsuariosOrgPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border border-[#D6E3DC] shadow-xs p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Shield className="w-5 h-5 text-[#274C3D]" />
                 <h2 className="text-base font-bold text-[#1F2925]">
-                  Matriz de Roles y Privilegios del Sistema (ROL)
+                  Roles y privilegios
                 </h2>
               </div>
               <span className="text-xs text-slate-500">{roles.length} Roles Registrados</span>
@@ -223,7 +219,7 @@ const UsuariosOrgPage: React.FC = () => {
               {roles.map((r) => (
                 <div
                   key={r.id_rol}
-                  className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] space-y-1"
+                  className="p-4 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs space-y-1"
                 >
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-[#274C3D]" />
@@ -240,7 +236,7 @@ const UsuariosOrgPage: React.FC = () => {
       {/* MODAL 1: Nueva Organización */}
       {modalOrg && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">Registrar Nueva Organización</h3>
             <form onSubmit={handleCrearOrg} className="space-y-4 text-xs">
               <FormField label="Número de RUC (13 Dígitos)" hint="Normativa SRI Ecuador: 13 números">
@@ -283,7 +279,7 @@ const UsuariosOrgPage: React.FC = () => {
       {/* MODAL 2: Nuevo Usuario */}
       {modalUser && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">Registrar Nuevo Usuario</h3>
             <form onSubmit={handleCrearUsuario} className="space-y-4 text-xs">
               <FormField label="Nombre Completo">
@@ -308,7 +304,7 @@ const UsuariosOrgPage: React.FC = () => {
                   value={idOrgUser}
                   onChange={(e) => setIdOrgUser(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {organizaciones.map((o) => (
                     <option key={o.id_organizacion} value={o.id_organizacion}>
@@ -317,12 +313,12 @@ const UsuariosOrgPage: React.FC = () => {
                   ))}
                 </select>
               </FormField>
-              <FormField label="Rol de Seguridad RBAC">
+              <FormField label="Rol">
                 <select
                   value={idRolUser}
                   onChange={(e) => setIdRolUser(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {roles.map((r) => (
                     <option key={r.id_rol} value={r.id_rol}>

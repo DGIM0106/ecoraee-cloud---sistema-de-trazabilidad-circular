@@ -9,7 +9,6 @@ import SolicitudesLotesPage from "./pages/SolicitudesLotesPage";
 import RedFlujoPage from "./pages/RedFlujoPage";
 import UsuariosOrgPage from "./pages/UsuariosOrgPage";
 import AuthPage from "./pages/AuthPage";
-import { Recycle } from "lucide-react";
 
 const LayoutContent: React.FC = () => {
   const location = useLocation();
@@ -33,29 +32,17 @@ const LayoutContent: React.FC = () => {
       </main>
 
       {!isAuthPage && (
-        <footer className="border-t border-[#D6E3DC] bg-white py-6 px-4 sm:px-6 mt-12">
+        <footer className="border-t border-slate-200/80 bg-white py-6 px-4 sm:px-6 mt-12">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-[#274C3D] flex items-center justify-center text-white">
-                <Recycle className="w-3.5 h-3.5 text-emerald-300" />
-              </div>
-              <span className="font-bold text-[#1F2925]">
-                EcoRAEE Cloud · Arquitectura DTOs + UUID
-              </span>
-            </div>
-            <div className="flex items-center gap-4 flex-wrap">
-              <span>AWS RDS SQL Server</span>
-              <span>·</span>
-              <span>FastAPI (EC2)</span>
-              <span>·</span>
-              <span>AWS S3</span>
-              <span>·</span>
+            <span className="font-medium text-[#1F2925]">
+              © 2026 EcoRAEE Cloud · Gestión de Residuos Electrónicos
+            </span>
+            <div className="flex items-center gap-4">
               <Link to="/catalogos" className="text-[#274C3D] font-bold hover:underline">
-                Catálogos BD
+                Catálogos
               </Link>
-              <span>·</span>
               <Link to="/auth" className="text-[#274C3D] font-bold hover:underline">
-                Cambiar Rol
+                Cambiar usuario
               </Link>
             </div>
           </div>

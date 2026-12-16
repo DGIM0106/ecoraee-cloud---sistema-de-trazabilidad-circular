@@ -10,7 +10,7 @@ const variantClasses = {
   primary:
     "bg-[#274C3D] hover:bg-[#1E3B2F] text-white shadow-sm shadow-[#274C3D]/20 active:scale-95",
   secondary:
-    "bg-white hover:bg-[#F2F7F4] text-[#274C3D] border border-[#D6E3DC] shadow-xs active:scale-95",
+    "bg-white hover:bg-[#F2F7F4] text-[#274C3D] border border-slate-200/80 shadow-xs active:scale-95",
   danger:
     "bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-900/10 active:scale-95",
   outline:

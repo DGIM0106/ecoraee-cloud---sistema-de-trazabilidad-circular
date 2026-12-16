@@ -5,7 +5,6 @@ import {
   Plus,
   GitBranch,
   Flame,
-  Binary,
   ArrowRight,
   ShieldAlert,
 } from "lucide-react";
@@ -65,7 +64,7 @@ const RedFlujoPage: React.FC = () => {
       }
     } catch (err) {
       console.error("Error cargando grafo de red:", err);
-      setErrorMsg("No se pudo cargar la red logística desde la base de datos.");
+      setErrorMsg("No se pudo cargar la red logística.");
     } finally {
       setLoading(false);
     }
@@ -139,17 +138,13 @@ const RedFlujoPage: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D6E3DC] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pb-2">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#EBF2EE] text-[#274C3D] text-xs font-bold uppercase tracking-wider mb-2 border border-[#C5D8CF]">
-            <Binary className="w-3.5 h-3.5 text-[#274C3D]" />
-            Matemática Discreta · Algoritmo Edmonds-Karp & Redes UUID
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1F2925] tracking-tight">
-            Modelo Matemático de Flujo Máximo Logístico
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Simulación de Red Logística
           </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Simulación de transporte y capacidades de carga entre centros de acopio y plantas de destino con cálculo de cuellos de botella y corte mínimo (Min-Cut).
+          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
+            Calcula la capacidad máxima de traslado entre centros y detecta rutas saturadas.
           </p>
         </div>
 
@@ -176,7 +171,7 @@ const RedFlujoPage: React.FC = () => {
       </div>
 
       {/* Simulador */}
-      <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-6">
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#EBF2EE] pb-4">
           <div>
             <h2 className="text-base font-bold text-[#1F2925] flex items-center gap-2">
@@ -195,7 +190,7 @@ const RedFlujoPage: React.FC = () => {
             className="flex items-center gap-2 self-start sm:self-auto"
           >
             <Play className="w-4 h-4" />
-            <span>Ejecutar Edmonds-Karp</span>
+            <span>Simular flujo</span>
           </Button>
         </div>
 
@@ -204,7 +199,7 @@ const RedFlujoPage: React.FC = () => {
             <select
               value={nodoOrigen}
               onChange={(e) => setNodoOrigen(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
             >
               {grafoData?.nodos?.map((n) => (
                 <option key={n.id_nodo} value={n.id_nodo}>
@@ -218,7 +213,7 @@ const RedFlujoPage: React.FC = () => {
             <select
               value={nodoSumidero}
               onChange={(e) => setNodoSumidero(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
             >
               {grafoData?.nodos?.map((n) => (
                 <option key={n.id_nodo} value={n.id_nodo}>
@@ -232,7 +227,7 @@ const RedFlujoPage: React.FC = () => {
             <select
               value={factorCap}
               onChange={(e) => setFactorCap(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
             >
               <option value={1.0}>1.0x - Capacidad Nominal Regular</option>
               <option value={1.35}>1.35x - Campaña Pico de Reciclaje (+35%)</option>
@@ -242,18 +237,18 @@ const RedFlujoPage: React.FC = () => {
         </div>
 
         {simulacionActiva && (
-          <div className="p-6 rounded-3xl bg-[#F2F7F4] border border-[#C5D8CF] space-y-4">
+          <div className="p-6 rounded-2xl bg-[#F2F7F4] border border-[#C5D8CF] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] bg-white px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
-                  Resultado Teorema Max-Flow / Min-Cut
+                  Capacidad máxima de flujo
                 </span>
                 <div className="text-3xl font-black text-[#274C3D] mt-1">
                   {simulacionActiva.flujo_maximo}{" "}
                   <span className="text-base font-bold text-slate-600">Toneladas / Periodo</span>
                 </div>
               </div>
-              <div className="text-xs text-slate-600 bg-white p-3 rounded-2xl border border-[#D6E3DC] max-w-xs">
+              <div className="text-xs text-slate-600 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs max-w-xs">
                 <span className="font-bold text-[#274C3D] block mb-1">
                   Corte Mínimo: {simulacionActiva.corte_minimo.capacidad_corte} Ton
                 </span>
@@ -271,7 +266,7 @@ const RedFlujoPage: React.FC = () => {
                   {cuellosBotella.map((cb) => (
                     <div
                       key={cb.id_arista}
-                      className="p-3 rounded-2xl bg-white border border-[#D6E3DC] text-xs flex items-center justify-between gap-2"
+                      className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-xs text-xs flex items-center justify-between gap-2"
                     >
                       <div className="font-bold text-[#1F2925] flex items-center gap-1.5 truncate">
                         <span className="truncate">{cb.nombre_origen}</span>
@@ -290,13 +285,13 @@ const RedFlujoPage: React.FC = () => {
         )}
       </div>
 
-      {/* Tablas de Nodos y Aristas en BD */}
+      {/* Nodos y rutas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Network className="w-5 h-5 text-[#274C3D]" />
-              <h2 className="text-base font-bold text-[#1F2925]">Nodos de Red (NODO)</h2>
+              <h2 className="text-base font-bold text-[#1F2925]">Nodos</h2>
             </div>
             <span className="text-xs text-slate-500">{grafoData?.nodos.length || 0} Nodos</span>
           </div>
@@ -307,13 +302,11 @@ const RedFlujoPage: React.FC = () => {
               {grafoData?.nodos.map((n) => (
                 <div
                   key={n.id_nodo}
-                  className="p-3 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] text-xs flex items-center justify-between"
+                  className="p-3 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs text-xs flex items-center justify-between"
                 >
                   <div>
                     <p className="font-bold text-[#1F2925]">{n.nombre_centro}</p>
-                    <p className="text-[10px] text-slate-500 font-mono">
-                      {n.tipo_nodo} · {n.id_nodo.slice(0, 8)}...
-                    </p>
+                    <p className="text-[10px] text-slate-500">{n.tipo_nodo}</p>
                   </div>
                   <span className="font-bold text-[#274C3D] bg-[#EBF2EE] px-2.5 py-1 rounded-xl">
                     {n.capacidad_nodo} Ton
@@ -324,11 +317,11 @@ const RedFlujoPage: React.FC = () => {
           )}
         </div>
 
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <GitBranch className="w-5 h-5 text-[#274C3D]" />
-              <h2 className="text-base font-bold text-[#1F2925]">Rutas Dirigidas (ARISTA)</h2>
+              <h2 className="text-base font-bold text-[#1F2925]">Rutas</h2>
             </div>
             <span className="text-xs text-slate-500">{grafoData?.aristas.length || 0} Rutas</span>
           </div>
@@ -336,7 +329,7 @@ const RedFlujoPage: React.FC = () => {
             {grafoData?.aristas.map((a) => (
               <div
                 key={a.id_arista}
-                className="p-3 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] text-xs flex items-center justify-between gap-2"
+                className="p-3 rounded-2xl bg-[#F8FAF9] border border-slate-200/80 shadow-xs text-xs flex items-center justify-between gap-2"
               >
                 <div className="font-semibold text-[#1F2925] truncate">
                   {a.nombre_origen} <ArrowRight className="w-3 h-3 inline text-[#274C3D] mx-1" />{" "}
@@ -351,46 +344,17 @@ const RedFlujoPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Reglas Formalizadas */}
-      {grafoData?.reglas_discretas && grafoData.reglas_discretas.length > 0 && (
-        <div className="bg-white rounded-3xl p-6 border border-[#D6E3DC] shadow-xs space-y-4">
-          <div className="flex items-center gap-2">
-            <GitBranch className="w-5 h-5 text-[#274C3D]" />
-            <h2 className="text-base font-bold text-[#1F2925]">
-              Reglas de Negocio Formalizadas (Matemática Discreta)
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {grafoData.reglas_discretas.map((r) => (
-              <div
-                key={r.codigo}
-                className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#D6E3DC] space-y-1.5"
-              >
-                <span className="font-bold text-[#274C3D] block uppercase">
-                  {r.codigo}: {r.titulo}
-                </span>
-                <div className="font-mono bg-white p-2 rounded-xl border border-[#D6E3DC] text-[11px] text-[#274C3D] font-bold">
-                  {r.formula}
-                </div>
-                <p className="text-[11px] text-slate-600">{r.implementacion_sql_api}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* MODAL 1: Nuevo Nodo */}
       {modalNodo && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">Registrar Nuevo Nodo de Red</h3>
             <form onSubmit={handleCrearNodo} className="space-y-4 text-xs">
               <FormField label="Centro Asociado">
                 <select
                   value={idCentroNodo}
                   onChange={(e) => setIdCentroNodo(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {centros.map((c) => (
                     <option key={c.id_centro} value={c.id_centro}>
@@ -404,7 +368,7 @@ const RedFlujoPage: React.FC = () => {
                 <select
                   value={tipoNodo}
                   onChange={(e) => setTipoNodo(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   <option value="ORIGEN_ACOPIO">ORIGEN_ACOPIO</option>
                   <option value="INTERMEDIO_CLASIFICACION">INTERMEDIO_CLASIFICACION</option>
@@ -440,7 +404,7 @@ const RedFlujoPage: React.FC = () => {
       {/* MODAL 2: Nueva Arista */}
       {modalArista && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border border-[#D6E3DC] shadow-xl">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <h3 className="text-lg font-bold text-[#1F2925]">
               Registrar Nueva Ruta (Arista Dirigida)
             </h3>
@@ -449,7 +413,7 @@ const RedFlujoPage: React.FC = () => {
                 <select
                   value={aristaOrig}
                   onChange={(e) => setAristaOrig(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 shadow-xs text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {grafoData?.nodos?.map((n) => (
                     <option key={n.id_nodo} value={n.id_nodo}>
@@ -463,7 +427,7 @@ const RedFlujoPage: React.FC = () => {
                 <select
                   value={aristaDest}
                   onChange={(e) => setAristaDest(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#D6E3DC] text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 shadow-xs text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 >
                   {grafoData?.nodos?.map((n) => (
                     <option key={n.id_nodo} value={n.id_nodo}>
