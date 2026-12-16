@@ -1,0 +1,90 @@
+import logging
+import os
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+import models  # noqa: F401
+from MyDBContext import check_db_connection, create_all_tables, get_app_env, get_database_name
+from routers import router_network
+from services.seed_service import seed_initial_data
+
+load_dotenv()
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger("ecoraee.red")
+
+app = FastAPI(
+    title="EcoRAEE Cloud - Microservicio de Red de Flujo y Dashboard",
+    version="2.0.0",
+)
+
+raw_origins = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
+)
+allow_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+if "*" in allow_origins:
+    allow_origins = ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allow_origins,
+    allow_credentials="*" not in allow_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+def startup_event():
+    if os.getenv("DB_AUTO_CREATE_TABLES", "true").lower() == "true":
+        try:
+            create_all_tables()
+        except Exception as exc:
+            logger.warning("No se pudieron verificar/crear las tablas al iniciar: %s", exc)
+
+
+app.include_router(router_network.red)
+
+
+@app.get("/")
+def root():
+    return {
+        "servicio": "red",
+        "environment": get_app_env(),
+        "database_name": get_database_name(),
+        "sistema": "EcoRAEE Cloud API",
+        "version": "2.0.0",
+        "estado": "Operativo",
+    }
+
+
+@app.post("/seed", tags=["Inicialización"])
+def inicializar_datos_base():
+    try:
+        seed_initial_data()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"message": "Nodos y aristas iniciales de la red verificados / creados correctamente."}
+
+
+@app.get("/health")
+def health_check():
+    db_ok, db_error = check_db_connection()
+    return {
+        "servicio": "red",
+        "environment": get_app_env(),
+        "database_name": get_database_name(),
+        "status": "healthy" if db_ok else "degraded",
+        "database": "connected" if db_ok else "error",
+        "database_error": db_error,
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.getenv("PORT", os.getenv("RED_PORT", "8004")))
+    uvicorn.run("main:app", host="0.0.0.0", port=port)
+

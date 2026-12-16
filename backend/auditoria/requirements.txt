@@ -1,0 +1,6 @@
+sqlmodel==0.0.38
+fastapi[standard]==0.136.1
+pyodbc==5.2.0
+python-dotenv==1.2.2
+uvicorn[standard]==0.46.0
+

@@ -1,0 +1,260 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ecoraee-sqlserver
+    restart: unless-stopped
+    ports:
+      - "${LOCAL_DB_PORT:-1433}:1433"
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+      MSSQL_SA_PASSWORD: ${LOCAL_DB_PASSWORD:-EcoRaeeLocal#2026}
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - ecoraee-network
+
+  auditoria:
+    build:
+      context: ./auditoria
+      dockerfile: Dockerfile
+    image: ecoraee/auditoria:local
+    container_name: ecoraee-auditoria
+    restart: unless-stopped
+    ports:
+      - "${AUDITORIA_PORT:-8005}:${AUDITORIA_PORT:-8005}"
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      PORT: ${AUDITORIA_PORT:-8005}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      DB_NAME: ${AUDITORIA_DB_NAME:-EcoRAEE_Auditoria_DB}
+      LOCAL_DATABASE_URL: ${LOCAL_DATABASE_URL:-}
+      LOCAL_DB_HOST: ${LOCAL_DB_HOST:-sqlserver}
+      LOCAL_DB_PORT: ${LOCAL_DB_PORT:-1433}
+      LOCAL_DB_USER: ${LOCAL_DB_USER:-sa}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD:-EcoRaeeLocal#2026}
+      DATABASE_URL: ${DATABASE_URL:-}
+      AWS_DATABASE_URL: ${AWS_DATABASE_URL:-}
+      AWS_DB_HOST: ${AWS_DB_HOST:-}
+      AWS_DB_PORT: ${AWS_DB_PORT:-1433}
+      AWS_DB_USER: ${AWS_DB_USER:-}
+      AWS_DB_PASSWORD: ${AWS_DB_PASSWORD:-}
+      DB_DRIVER: ${DB_DRIVER:-ODBC Driver 17 for SQL Server}
+      DB_ENCRYPT: ${DB_ENCRYPT:-yes}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-yes}
+      DB_AUTO_CREATE_DATABASE: ${DB_AUTO_CREATE_DATABASE:-true}
+      DB_AUTO_CREATE_TABLES: ${DB_AUTO_CREATE_TABLES:-true}
+      DB_ECHO: ${DB_ECHO:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${AUDITORIA_PORT:-8005}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    networks:
+      - ecoraee-network
+
+  autenticar:
+    build:
+      context: ./autenticar
+      dockerfile: Dockerfile
+    image: ecoraee/autenticar:local
+    container_name: ecoraee-autenticar
+    restart: unless-stopped
+    ports:
+      - "${AUTENTICAR_PORT:-8001}:${AUTENTICAR_PORT:-8001}"
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      PORT: ${AUTENTICAR_PORT:-8001}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      DB_NAME: ${AUTENTICAR_DB_NAME:-EcoRAEE_Autenticar_DB}
+      LOCAL_DATABASE_URL: ${LOCAL_DATABASE_URL:-}
+      LOCAL_DB_HOST: ${LOCAL_DB_HOST:-sqlserver}
+      LOCAL_DB_PORT: ${LOCAL_DB_PORT:-1433}
+      LOCAL_DB_USER: ${LOCAL_DB_USER:-sa}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD:-EcoRaeeLocal#2026}
+      DATABASE_URL: ${DATABASE_URL:-}
+      AWS_DATABASE_URL: ${AWS_DATABASE_URL:-}
+      AWS_DB_HOST: ${AWS_DB_HOST:-}
+      AWS_DB_PORT: ${AWS_DB_PORT:-1433}
+      AWS_DB_USER: ${AWS_DB_USER:-}
+      AWS_DB_PASSWORD: ${AWS_DB_PASSWORD:-}
+      DB_DRIVER: ${DB_DRIVER:-ODBC Driver 17 for SQL Server}
+      DB_ENCRYPT: ${DB_ENCRYPT:-yes}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-yes}
+      DB_AUTO_CREATE_DATABASE: ${DB_AUTO_CREATE_DATABASE:-true}
+      DB_AUTO_CREATE_TABLES: ${DB_AUTO_CREATE_TABLES:-true}
+      DB_ECHO: ${DB_ECHO:-false}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-60}
+      AUDITORIA_SERVICE_URL: ${AUDITORIA_SERVICE_URL:-http://auditoria:8005}
+      HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:-5}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${AUTENTICAR_PORT:-8001}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    networks:
+      - ecoraee-network
+
+  catalogos:
+    build:
+      context: ./catalogos
+      dockerfile: Dockerfile
+    image: ecoraee/catalogos:local
+    container_name: ecoraee-catalogos
+    restart: unless-stopped
+    ports:
+      - "${CATALOGOS_PORT:-8002}:${CATALOGOS_PORT:-8002}"
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      PORT: ${CATALOGOS_PORT:-8002}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      DB_NAME: ${CATALOGOS_DB_NAME:-EcoRAEE_Catalogos_DB}
+      LOCAL_DATABASE_URL: ${LOCAL_DATABASE_URL:-}
+      LOCAL_DB_HOST: ${LOCAL_DB_HOST:-sqlserver}
+      LOCAL_DB_PORT: ${LOCAL_DB_PORT:-1433}
+      LOCAL_DB_USER: ${LOCAL_DB_USER:-sa}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD:-EcoRaeeLocal#2026}
+      DATABASE_URL: ${DATABASE_URL:-}
+      AWS_DATABASE_URL: ${AWS_DATABASE_URL:-}
+      AWS_DB_HOST: ${AWS_DB_HOST:-}
+      AWS_DB_PORT: ${AWS_DB_PORT:-1433}
+      AWS_DB_USER: ${AWS_DB_USER:-}
+      AWS_DB_PASSWORD: ${AWS_DB_PASSWORD:-}
+      DB_DRIVER: ${DB_DRIVER:-ODBC Driver 17 for SQL Server}
+      DB_ENCRYPT: ${DB_ENCRYPT:-yes}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-yes}
+      DB_AUTO_CREATE_DATABASE: ${DB_AUTO_CREATE_DATABASE:-true}
+      DB_AUTO_CREATE_TABLES: ${DB_AUTO_CREATE_TABLES:-true}
+      DB_ECHO: ${DB_ECHO:-false}
+      AUTENTICAR_SERVICE_URL: ${AUTENTICAR_SERVICE_URL:-http://autenticar:8001}
+      AUDITORIA_SERVICE_URL: ${AUDITORIA_SERVICE_URL:-http://auditoria:8005}
+      HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:-5}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${CATALOGOS_PORT:-8002}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    networks:
+      - ecoraee-network
+
+  trazabilidad:
+    build:
+      context: ./trazabilidad
+      dockerfile: Dockerfile
+    image: ecoraee/trazabilidad:local
+    container_name: ecoraee-trazabilidad
+    restart: unless-stopped
+    ports:
+      - "${TRAZABILIDAD_PORT:-8003}:${TRAZABILIDAD_PORT:-8003}"
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      PORT: ${TRAZABILIDAD_PORT:-8003}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      DB_NAME: ${TRAZABILIDAD_DB_NAME:-EcoRAEE_Trazabilidad_DB}
+      LOCAL_DATABASE_URL: ${LOCAL_DATABASE_URL:-}
+      LOCAL_DB_HOST: ${LOCAL_DB_HOST:-sqlserver}
+      LOCAL_DB_PORT: ${LOCAL_DB_PORT:-1433}
+      LOCAL_DB_USER: ${LOCAL_DB_USER:-sa}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD:-EcoRaeeLocal#2026}
+      DATABASE_URL: ${DATABASE_URL:-}
+      AWS_DATABASE_URL: ${AWS_DATABASE_URL:-}
+      AWS_DB_HOST: ${AWS_DB_HOST:-}
+      AWS_DB_PORT: ${AWS_DB_PORT:-1433}
+      AWS_DB_USER: ${AWS_DB_USER:-}
+      AWS_DB_PASSWORD: ${AWS_DB_PASSWORD:-}
+      DB_DRIVER: ${DB_DRIVER:-ODBC Driver 17 for SQL Server}
+      DB_ENCRYPT: ${DB_ENCRYPT:-yes}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-yes}
+      DB_AUTO_CREATE_DATABASE: ${DB_AUTO_CREATE_DATABASE:-true}
+      DB_AUTO_CREATE_TABLES: ${DB_AUTO_CREATE_TABLES:-true}
+      DB_ECHO: ${DB_ECHO:-false}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_BUCKET_EVIDENCIAS: ${AWS_BUCKET_EVIDENCIAS:-}
+      S3_PREFIX: ${S3_PREFIX:-evidencias}
+      S3_USE_PRESIGNED_URLS: ${S3_USE_PRESIGNED_URLS:-true}
+      S3_PRESIGNED_EXPIRATION: ${S3_PRESIGNED_EXPIRATION:-86400}
+      CLOUDFRONT_EVIDENCIAS_URL: ${CLOUDFRONT_EVIDENCIAS_URL:-}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      AUTENTICAR_SERVICE_URL: ${AUTENTICAR_SERVICE_URL:-http://autenticar:8001}
+      CATALOGOS_SERVICE_URL: ${CATALOGOS_SERVICE_URL:-http://catalogos:8002}
+      AUDITORIA_SERVICE_URL: ${AUDITORIA_SERVICE_URL:-http://auditoria:8005}
+      HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:-5}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${TRAZABILIDAD_PORT:-8003}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    networks:
+      - ecoraee-network
+
+  red:
+    build:
+      context: ./red
+      dockerfile: Dockerfile
+    image: ecoraee/red:local
+    container_name: ecoraee-red
+    restart: unless-stopped
+    ports:
+      - "${RED_PORT:-8004}:${RED_PORT:-8004}"
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      PORT: ${RED_PORT:-8004}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      DB_NAME: ${RED_DB_NAME:-EcoRAEE_Red_DB}
+      LOCAL_DATABASE_URL: ${LOCAL_DATABASE_URL:-}
+      LOCAL_DB_HOST: ${LOCAL_DB_HOST:-sqlserver}
+      LOCAL_DB_PORT: ${LOCAL_DB_PORT:-1433}
+      LOCAL_DB_USER: ${LOCAL_DB_USER:-sa}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD:-EcoRaeeLocal#2026}
+      DATABASE_URL: ${DATABASE_URL:-}
+      AWS_DATABASE_URL: ${AWS_DATABASE_URL:-}
+      AWS_DB_HOST: ${AWS_DB_HOST:-}
+      AWS_DB_PORT: ${AWS_DB_PORT:-1433}
+      AWS_DB_USER: ${AWS_DB_USER:-}
+      AWS_DB_PASSWORD: ${AWS_DB_PASSWORD:-}
+      DB_DRIVER: ${DB_DRIVER:-ODBC Driver 17 for SQL Server}
+      DB_ENCRYPT: ${DB_ENCRYPT:-yes}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-yes}
+      DB_AUTO_CREATE_DATABASE: ${DB_AUTO_CREATE_DATABASE:-true}
+      DB_AUTO_CREATE_TABLES: ${DB_AUTO_CREATE_TABLES:-true}
+      DB_ECHO: ${DB_ECHO:-false}
+      AUTENTICAR_SERVICE_URL: ${AUTENTICAR_SERVICE_URL:-http://autenticar:8001}
+      CATALOGOS_SERVICE_URL: ${CATALOGOS_SERVICE_URL:-http://catalogos:8002}
+      TRAZABILIDAD_SERVICE_URL: ${TRAZABILIDAD_SERVICE_URL:-http://trazabilidad:8003}
+      AUDITORIA_SERVICE_URL: ${AUDITORIA_SERVICE_URL:-http://auditoria:8005}
+      HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:-5}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${RED_PORT:-8004}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    networks:
+      - ecoraee-network
+
+networks:
+  ecoraee-network:
+    driver: bridge
+
+volumes:
+  mssql_data:

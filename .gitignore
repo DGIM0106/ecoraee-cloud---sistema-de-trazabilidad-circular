@@ -1,3 +1,7 @@
 .env
-.env.example
-.env.production.example
+.env.local
+.env.production
+__pycache__/
+*.py[cod]
+*.sqlite
+*.db

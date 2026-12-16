@@ -1,216 +1,350 @@
-# Guía de Despliegue en AWS — EcoRAEE Cloud (RDS SQL Server + EC2 + S3)
+# Guía de Despliegue en AWS — EcoRAEE Cloud (ECS Fargate + ECR + RDS + S3 + CloudFront + CloudWatch + IAM)
 
-Esta guía explica paso a paso cómo desplegar **EcoRAEE Cloud** (arquitectura con **DTOs**, **UUIDs** y **catálogos controlados de Categorías y Objetos en base de datos**) en Amazon Web Services utilizando:
+Esta guía documenta el despliegue de **EcoRAEE Cloud** bajo su arquitectura de **microservicios síncronos en FastAPI + Uvicorn**, preparados para contenedores independientes en **Amazon ECS con AWS Fargate**.
 
-- **AWS RDS for SQL Server** — Base de datos relacional (`EcoRAEE_DB`) con claves primarias `UNIQUEIDENTIFIER` (UUID).
-- **AWS EC2 (Ubuntu 22.04 / 24.04)** — Servidor Backend **FastAPI + Gunicorn/Uvicorn + Nginx**.
-- **AWS S3 Bucket (Evidencias)** — Almacenamiento de actas y archivos PDF/JPG/PNG/DOCX mediante `boto3`.
-- **AWS S3 Bucket (Frontend estático)** — Alojamiento del Frontend **React + Vite + TypeScript**.
-
-> **Nota importante:** El archivo `backend/MyDbContext.py` no requiere ninguna modificación para AWS RDS, ya que lee automáticamente la variable de entorno `DATABASE_URL` desde `backend/.env`.
+> **Nota sobre valores pendientes:** Todos los valores encerrados entre `<...>` deben ser reemplazados por los identificadores, nombres y secretos reales de tu cuenta de AWS durante el despliegue. No se incluyen credenciales, ARN ni identificadores reales en el repositorio.
 
 ---
 
-## Arquitectura en AWS
+## 1. Arquitectura de Despliegue en AWS
 
 ```mermaid
 flowchart LR
-    U["Usuario (Navegador)"] --> S3F["AWS S3 Bucket (Frontend React/Vite)"]
-    S3F -->|REST API JSON DTOs| EC2["AWS EC2 (Nginx :80 -> FastAPI :8000)"]
-    EC2 -->|pyodbc ODBC Driver 17 :1433| RDS["AWS RDS SQL Server (EcoRAEE_DB - UUID)"]
-    EC2 -->|boto3 S3 API| S3E["AWS S3 Bucket (Evidencias RAEE)"]
+    U["Usuario (Navegador)"] --> CF["Amazon CloudFront"]
+    CF -->|Contenido estatico SPA| S3F["Amazon S3 (Frontend React/Vite)"]
+    CF -->|Archivos publicos cuando aplica| S3E["Amazon S3 (Evidencias RAEE)"]
+    U -->|HTTPS API REST| ALB["Application Load Balancer (VPC Subnets Publicas)"]
+
+    subgraph VPC["Amazon VPC (Subnets Privadas - ECS Fargate)"]
+        ALB -->|/auth/* :8001| AUTH["ECS Service: autenticar"]
+        ALB -->|/catalogos/* :8002| CAT["ECS Service: catalogos"]
+        ALB -->|/solicitudes/* y /dispositivos/* :8003| TRAZ["ECS Service: trazabilidad"]
+        ALB -->|/red/* :8004| RED["ECS Service: red"]
+        ALB -->|/auditoria/* :8005| AUD["ECS Service: auditoria"]
+
+        AUTH -->|HTTP sincrono interno| AUD
+        CAT -->|HTTP sincrono interno| AUTH
+        CAT -->|HTTP sincrono interno| AUD
+        TRAZ -->|HTTP sincrono interno| AUTH
+        TRAZ -->|HTTP sincrono interno| CAT
+        TRAZ -->|HTTP sincrono interno| AUD
+        RED -->|HTTP sincrono interno| AUTH
+        RED -->|HTTP sincrono interno| CAT
+        RED -->|HTTP sincrono interno| TRAZ
+        RED -->|HTTP sincrono interno| AUD
+
+        AUTH --> RDS["Amazon RDS SQL Server :1433"]
+        CAT --> RDS
+        TRAZ --> RDS
+        RED --> RDS
+        AUD --> RDS
+    end
+
+    TRAZ -->|boto3 sincrono via IAM Task Role| S3E
+    VPC -->|awslogs driver| CW["Amazon CloudWatch Logs"]
+    ECR["Amazon ECR (5 Repositorios)"] -.->|Pull de imagenes| VPC
+```
+
+### Servicios de AWS utilizados
+
+| Servicio AWS | Responsabilidad en EcoRAEE Cloud |
+| --- | --- |
+| **Amazon ECR** | Almacenamiento versionado de las 5 imágenes Docker independientes del backend. |
+| **Amazon ECS** | Orquestación de servicios, Task Definitions, despliegues rolling y Service Connect / Cloud Map. |
+| **AWS Fargate** | Ejecución serverless de contenedores FastAPI/Uvicorn sin administrar instancias EC2 ni Nginx interno. |
+| **Amazon RDS** | Motor central SQL Server con una base de datos independiente por microservicio (`EcoRAEE_Autenticar_DB`, `EcoRAEE_Catalogos_DB`, `EcoRAEE_Trazabilidad_DB`, `EcoRAEE_Red_DB`, `EcoRAEE_Auditoria_DB`). |
+| **Amazon S3** | Almacenamiento persistente de evidencias RAEE (`trazabilidad`) y artefactos estáticos del frontend. |
+| **Amazon CloudFront** | Distribución CDN del frontend React y, cuando corresponda, acceso a recursos estáticos/públicos en S3 (no se usa para comunicación interna entre microservicios). |
+| **Amazon CloudWatch** | Recolección centralizada de logs (`stdout`/`stderr`) y métricas de salud de cada contenedor. |
+| **AWS IAM** | Roles de mínimo privilegio (`ecsTaskExecutionRole` y Task Role específico para S3 en `trazabilidad`). |
+
+---
+
+## 2. Microservicios y Responsabilidades
+
+| Microservicio | Directorio | Puerto por defecto | Rutas ALB | Dependencias HTTP internas | Acceso S3 |
+| --- | --- | :---: | --- | --- | :---: |
+| `auditoria` | `backend/auditoria` | `8005` | `/auditoria/*` | Ninguna | No |
+| `autenticar` | `backend/autenticar` | `8001` | `/auth/*` | `auditoria` | No |
+| `catalogos` | `backend/catalogos` | `8002` | `/catalogos/*` | `autenticar`, `auditoria` | No |
+| `trazabilidad` | `backend/trazabilidad` | `8003` | `/solicitudes/*`, `/dispositivos/*` | `autenticar`, `catalogos`, `auditoria` | Sí (`boto3`) |
+| `red` | `backend/red` | `8004` | `/red/*` | `autenticar`, `catalogos`, `trazabilidad`, `auditoria` | No |
+
+---
+
+## 3. Valores Pendientes de Configuración antes del Despliegue
+
+Define y prepara los siguientes valores en tu cuenta de AWS:
+
+- `<AWS_ACCOUNT_ID>`: ID numérico de 12 dígitos de tu cuenta AWS.
+- `<AWS_REGION>`: Región de despliegue (ejemplo: `us-east-1`).
+- `<VPC_ID>`, `<PUBLIC_SUBNET_IDS>`, `<PRIVATE_SUBNET_IDS>`: Red VPC y subredes para ALB, ECS Fargate y RDS.
+- `<RDS_ENDPOINT>`, `<DB_NAME>`, `<DB_USER>`, `<DB_PASSWORD>`: Datos de conexión de la instancia Amazon RDS SQL Server (guardar contraseña en AWS Secrets Manager).
+- `<S3_BUCKET_EVIDENCIAS>`: Nombre único global del bucket S3 de evidencias.
+- `<S3_BUCKET_FRONTEND>`: Nombre único global del bucket S3 del frontend React.
+- `<CLOUDFRONT_FRONTEND_DOMAIN>`: Dominio de la distribución CloudFront del frontend (ejemplo: `https://<dist-id>.cloudfront.net` o dominio personalizado).
+- `<CLOUDFRONT_EVIDENCIAS_URL>`: Opcional, dominio CloudFront si se distribuyen evidencias públicas.
+- `<ECS_CLUSTER_NAME>`: Nombre del clúster ECS (ejemplo: `ecoraee-cluster`).
+- `<SERVICE_CONNECT_NAMESPACE>`: Namespace privado de ECS Service Connect / AWS Cloud Map (ejemplo: `ecoraee.local`).
+- `<JWT_SECRET_KEY>`: Secreto criptográfico almacenado en AWS Secrets Manager (para `autenticar`).
+
+---
+
+## 4. Preparación de Amazon RDS (SQL Server)
+
+1. Crea una instancia **Amazon RDS for SQL Server** en las **subredes privadas** de la VPC (`<PRIVATE_SUBNET_IDS>`).
+2. Desactiva **Public access** en producción (usa un bastion/VPN solo para administración puntual si necesitas crear la BD manualmente).
+3. Configura el Security Group `<RDS_SG_ID>`:
+   - **Inbound:** TCP `1433` únicamente desde el Security Group de las tareas ECS (`<ECS_TASKS_SG_ID>`).
+4. Crea las 5 bases de datos en la instancia RDS (`EcoRAEE_Autenticar_DB`, `EcoRAEE_Catalogos_DB`, `EcoRAEE_Trazabilidad_DB`, `EcoRAEE_Red_DB`, `EcoRAEE_Auditoria_DB`) o deja `DB_AUTO_CREATE_DATABASE=true` y `DB_AUTO_CREATE_TABLES=true` en el arranque inicial para que cada microservicio cree su propia base de datos y tablas automáticamente.
+5. Crea un secreto en **AWS Secrets Manager** (ejemplo: `ecoraee/rds/credentials`) con las llaves `DB_USER`, `DB_PASSWORD` o `DATABASE_URL` para inyectarlo en las Task Definitions sin escribir credenciales en texto plano.
+
+---
+
+## 5. Preparación de Amazon S3 y Amazon CloudFront
+
+### 5.1 Bucket S3 de Evidencias (`<S3_BUCKET_EVIDENCIAS>`)
+
+1. Crea el bucket en `<AWS_REGION>` con **Block all public access** habilitado (modo privado recomendado con presigned URLs: `S3_USE_PRESIGNED_URLS=true`).
+2. Activa cifrado por defecto (SSE-S3 o SSE-KMS) y versionado si requieres trazabilidad histórica de archivos.
+3. Configura CORS en el bucket solo para el dominio `<CLOUDFRONT_FRONTEND_DOMAIN>`.
+4. Los objetos se organizan automáticamente bajo el prefijo configurable `S3_PREFIX` (por defecto `evidencias/<id_dispositivo>/evidencia_<uuid>.<ext>`).
+
+### 5.2 Bucket S3 de Frontend (`<S3_BUCKET_FRONTEND>`) y Amazon CloudFront
+
+1. Crea el bucket `<S3_BUCKET_FRONTEND>` en `<AWS_REGION>` con acceso público bloqueado.
+2. Crea una distribución en **Amazon CloudFront** apuntando a `<S3_BUCKET_FRONTEND>` usando **Origin Access Control (OAC)** para que solo CloudFront pueda leer los objetos del bucket.
+3. Configura **Default root object** en `index.html` y **Custom error responses** (`403` y `404` → `/index.html` con código `200`) para el enrutamiento SPA de React.
+4. *(Opcional)* Si distribuyes evidencias públicas vía CDN, crea un comportamiento o distribución de CloudFront hacia `<S3_BUCKET_EVIDENCIAS>` y define `CLOUDFRONT_EVIDENCIAS_URL=https://<cloudfront-evidencias-domain>` con `S3_USE_PRESIGNED_URLS=false` en `trazabilidad`.
+5. **Importante:** CloudFront se utiliza únicamente para entrega de contenido hacia los clientes finales, nunca para comunicación interna entre microservicios dentro de la VPC.
+
+---
+
+## 6. Configuración de AWS IAM (Mínimo Privilegio)
+
+Crea los siguientes roles de IAM:
+
+### 6.1 ECS Task Execution Role (`<ECS_EXECUTION_ROLE_ARN>`)
+
+Utilizado por el agente de ECS Fargate para descargar imágenes desde ECR, enviar logs a CloudWatch y leer secretos de Secrets Manager:
+
+- Política administrada: `AmazonECSTaskExecutionRolePolicy`
+- Permiso acotado adicional si usas Secrets Manager: `secretsmanager:GetSecretValue` únicamente sobre los ARN de los secretos de EcoRAEE.
+
+### 6.2 ECS Task Role para `trazabilidad` (`<TRAZABILIDAD_TASK_ROLE_ARN>`)
+
+Otorga acceso exclusivo al bucket de evidencias sin claves estáticas (`AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` deben permanecer vacías en producción):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EcoRAEEEvidenciasS3RW",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::<S3_BUCKET_EVIDENCIAS>/evidencias/*"
+    },
+    {
+      "Sid": "EcoRAEEEvidenciasListPrefix",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": "arn:aws:s3:::<S3_BUCKET_EVIDENCIAS>",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": ["evidencias/*"]
+        }
+      }
+    }
+  ]
+}
+```
+
+Los microservicios `autenticar`, `catalogos`, `red` y `auditoria` **no requieren permisos sobre S3**; pueden utilizar un Task Role sin permisos de S3 o no asignar Task Role si no consumen servicios de AWS.
+
+---
+
+## 7. Construcción, Etiquetado y Publicación de Imágenes en Amazon ECR
+
+1. Crea 5 repositorios en Amazon ECR en `<AWS_REGION>`:
+   - `ecoraee/auditoria`
+   - `ecoraee/autenticar`
+   - `ecoraee/catalogos`
+   - `ecoraee/trazabilidad`
+   - `ecoraee/red`
+
+2. Autentica Docker contra Amazon ECR:
+   ```bash
+   aws ecr get-login-password --region <AWS_REGION> | \
+     docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com
+   ```
+
+3. Construye, etiqueta y publica cada microservicio de forma independiente desde `/backend/`:
+   ```bash
+   for SERVICE in auditoria autenticar catalogos trazabilidad red; do
+     docker build -t ecoraee/${SERVICE}:<IMAGE_TAG> ./backend/${SERVICE}
+     docker tag ecoraee/${SERVICE}:<IMAGE_TAG> \
+       <AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/ecoraee/${SERVICE}:<IMAGE_TAG>
+     docker push \
+       <AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/ecoraee/${SERVICE}:<IMAGE_TAG>
+   done
+   ```
+
+---
+
+## 8. Amazon CloudWatch Logs
+
+Antes de crear las Task Definitions, crea un Log Group por microservicio (retención recomendada: 14 o 30 días):
+
+- `/ecs/ecoraee-auditoria`
+- `/ecs/ecoraee-autenticar`
+- `/ecs/ecoraee-catalogos`
+- `/ecs/ecoraee-trazabilidad`
+- `/ecs/ecoraee-red`
+
+Cada Task Definition utiliza el driver `awslogs`:
+
+```json
+"logConfiguration": {
+  "logDriver": "awslogs",
+  "options": {
+    "awslogs-group": "/ecs/ecoraee-<SERVICIO>",
+    "awslogs-region": "<AWS_REGION>",
+    "awslogs-stream-prefix": "ecs"
+  }
+}
 ```
 
 ---
 
-## Paso 1: Crear y Configurar AWS RDS for SQL Server
+## 9. Variables de Entorno en ECS Task Definitions
 
-1. Ingresa a la consola de AWS y abre **Amazon RDS** → **Create database**.
-2. Selecciona:
-   - **Engine type:** `Microsoft SQL Server`
-   - **Edition:** `SQL Server Express Edition` (incluida en Free Tier / AWS Academy)
-   - **DB instance identifier:** `ecoraee-sqlserver`
-   - **Master username:** `admin`
-   - **Master password:** define una contraseña segura (evita caracteres especiales como `@`, `#`, `/` o codifícalos en URL-encode si los usas).
-   - **Instance configuration:** `db.t3.micro` (o `db.t3.small`).
-   - **Connectivity:**
-     - **Public access:** `Yes` solo si te conectarás desde SSMS/Azure Data Studio en tu PC para crear la BD `EcoRAEE_DB` (luego puedes restringirlo únicamente al Security Group de tu EC2).
-     - **VPC Security Group:** crea uno nuevo llamado `ecoraee-rds-sg`.
-3. Espera a que el estado sea **Available** y copia el **Endpoint** (ejemplo: `ecoraee-sqlserver.xxxxxxxxxxxx.us-east-1.rds.amazonaws.com`).
-4. En **Security Groups → `ecoraee-rds-sg` → Inbound rules**, agrega:
-   - **Type:** `MS SQL` (TCP `1433`)
-   - **Source:** Security Group de tu EC2 (`ecoraee-ec2-sg`) — y temporalmente tu IP pública si crearás la BD desde tu PC.
-5. Conéctate al endpoint con **SQL Server Management Studio (SSMS)** o **Azure Data Studio** usando `admin` y tu contraseña, y crea la base de datos:
-   ```sql
-   CREATE DATABASE EcoRAEE_DB;
-   GO
-   ```
-   - **Opción A (Automática con SQLModel):** Al iniciar FastAPI, `MyDbContext.create_all_tables` creará todas las tablas con `UNIQUEIDENTIFIER`. Luego puedes llamar a `POST /seed` (desde `/docs` o `curl -X POST http://localhost/seed`) para poblar los catálogos iniciales con UUID si la BD está vacía.
-   - **Opción B (Manual con Script DDL):** Ejecuta el archivo `database/EcoRAEE_UUID_SQLServer.sql` sobre `EcoRAEE_DB`.
+### Variables comunes a los 5 microservicios
 
----
+| Variable | Tipo en ECS | Valor en Producción |
+| --- | --- | --- |
+| `APP_ENV` | `environment` | `aws` |
+| `PORT` | `environment` | `8001` (`autenticar`), `8002` (`catalogos`), `8003` (`trazabilidad`), `8004` (`red`), `8005` (`auditoria`) |
+| `LOG_LEVEL` | `environment` | `INFO` |
+| `CORS_ORIGINS` | `environment` | `<CLOUDFRONT_FRONTEND_DOMAIN>` |
+| `DB_NAME` | `environment` | `EcoRAEE_Autenticar_DB`, `EcoRAEE_Catalogos_DB`, `EcoRAEE_Trazabilidad_DB`, `EcoRAEE_Red_DB` o `EcoRAEE_Auditoria_DB` |
+| `AWS_DB_HOST` | `environment` | `<RDS_ENDPOINT>` |
+| `AWS_DB_PORT` | `environment` | `1433` |
+| `AWS_DB_USER` | `secrets` (Secrets Manager) | `<SECRET_ARN_DB_USER>` |
+| `AWS_DB_PASSWORD` | `secrets` (Secrets Manager) | `<SECRET_ARN_DB_PASSWORD>` |
+| `DB_DRIVER` | `environment` | `ODBC Driver 17 for SQL Server` |
+| `DB_ENCRYPT` | `environment` | `yes` |
+| `DB_TRUST_SERVER_CERTIFICATE` | `environment` | `yes` |
+| `DB_AUTO_CREATE_DATABASE` | `environment` | `false` (o `true` en el primer despliegue) |
+| `DB_AUTO_CREATE_TABLES` | `environment` | `false` (recomendado tras inicializar RDS) |
+| `HTTP_TIMEOUT_SECONDS` | `environment` | `5` |
 
-## Paso 2: Crear los Buckets de AWS S3
+### Variables específicas por microservicio
 
-### 2.1 Bucket para Evidencias (`ecoraee-cloud-evidencias`)
-
-1. Abre **Amazon S3** → **Create bucket**.
-2. **Bucket name:** un nombre único global, por ejemplo `ecoraee-cloud-evidencias-tuempresa`.
-3. **Region:** `us-east-1` (misma región que tu EC2 y RDS).
-4. **Acceso a los archivos:**
-   - **Opción recomendada (Privado + Presigned URLs):** deja activado *Block all public access* y en el `.env` del backend pon `S3_USE_PRESIGNED_URLS=true`. Así las evidencias se descargan con enlaces firmados temporales sin hacer público el bucket.
-   - **Opción pública (solo lectura):** desactiva *Block all public access* y agrega una Bucket Policy de `s3:GetObject` para `arn:aws:s3:::TU-BUCKET-EVIDENCIAS/*`, dejando `S3_USE_PRESIGNED_URLS=false`.
-5. Configura **Permissions → CORS** del bucket de evidencias:
-   ```json
-   [
-     {
-       "AllowedHeaders": ["*"],
-       "AllowedMethods": ["GET", "PUT", "POST", "DELETE", "HEAD"],
-       "AllowedOrigins": ["*"],
-       "ExposeHeaders": ["ETag"]
-     }
-   ]
-   ```
-
-### 2.2 Bucket para Frontend React (`ecoraee-cloud-frontend`)
-
-1. Crea otro bucket, por ejemplo `ecoraee-cloud-frontend-tuempresa` en `us-east-1`.
-2. Desactiva **Block all public access** (necesario para S3 Static Website Hosting).
-3. En **Properties → Static website hosting**, haz clic en **Edit** → **Enable**:
-   - **Index document:** `index.html`
-   - **Error document:** `index.html` *(muy importante para que las rutas de React Router como `/catalogos` o `/dispositivos` funcionen al recargar)*.
-4. En **Permissions → Bucket policy**, pega (reemplazando `TU-BUCKET-FRONTEND`):
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       {
-         "Sid": "PublicReadGetObject",
-         "Effect": "Allow",
-         "Principal": "*",
-         "Action": "s3:GetObject",
-         "Resource": "arn:aws:s3:::TU-BUCKET-FRONTEND/*"
-       }
-     ]
-   }
-   ```
-5. Copia el **Bucket website endpoint** (ejemplo: `http://ecoraee-cloud-frontend-tuempresa.s3-website-us-east-1.amazonaws.com`).
+- **`autenticar`:**
+  - `JWT_SECRET_KEY` (vía `secrets` desde Secrets Manager)
+  - `AUDITORIA_SERVICE_URL=http://auditoria.<SERVICE_CONNECT_NAMESPACE>:8005`
+- **`catalogos`:**
+  - `AUTENTICAR_SERVICE_URL=http://autenticar.<SERVICE_CONNECT_NAMESPACE>:8001`
+  - `AUDITORIA_SERVICE_URL=http://auditoria.<SERVICE_CONNECT_NAMESPACE>:8005`
+- **`trazabilidad`:**
+  - `AWS_REGION=<AWS_REGION>`
+  - `AWS_BUCKET_EVIDENCIAS=<S3_BUCKET_EVIDENCIAS>`
+  - `S3_PREFIX=evidencias`
+  - `S3_USE_PRESIGNED_URLS=true`
+  - `S3_PRESIGNED_EXPIRATION=86400`
+  - `CLOUDFRONT_EVIDENCIAS_URL=<CLOUDFRONT_EVIDENCIAS_URL>` *(opcional)*
+  - `AUTENTICAR_SERVICE_URL=http://autenticar.<SERVICE_CONNECT_NAMESPACE>:8001`
+  - `CATALOGOS_SERVICE_URL=http://catalogos.<SERVICE_CONNECT_NAMESPACE>:8002`
+  - `AUDITORIA_SERVICE_URL=http://auditoria.<SERVICE_CONNECT_NAMESPACE>:8005`
+- **`red`:**
+  - `AUTENTICAR_SERVICE_URL=http://autenticar.<SERVICE_CONNECT_NAMESPACE>:8001`
+  - `CATALOGOS_SERVICE_URL=http://catalogos.<SERVICE_CONNECT_NAMESPACE>:8002`
+  - `TRAZABILIDAD_SERVICE_URL=http://trazabilidad.<SERVICE_CONNECT_NAMESPACE>:8003`
+  - `AUDITORIA_SERVICE_URL=http://auditoria.<SERVICE_CONNECT_NAMESPACE>:8005`
 
 ---
 
-## Paso 3: Crear y Configurar la Instancia AWS EC2 (Backend FastAPI)
+## 10. Configuración de Task Definitions, Redes y ECS Services (Fargate)
 
-1. Abre **EC2** → **Launch instance**:
-   - **Name:** `ecoraee-backend-ec2`
-   - **AMI:** `Ubuntu Server 22.04 LTS` o `24.04 LTS` (64-bit x86)
-   - **Instance type:** `t3.small` o `t3.micro`
-   - **Key pair:** crea o selecciona tu `.pem`
-   - **Security Group (`ecoraee-ec2-sg`) — Inbound rules:**
-     - `SSH (22)` → Tu IP
-     - `HTTP (80)` → `0.0.0.0/0`
-     - `HTTPS (443)` → `0.0.0.0/0` (opcional si luego agregas dominio/Certbot)
-   - **IAM Instance Profile (Recomendado):** asigna un IAM Role con permisos `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` sobre tu bucket de evidencias (en **AWS Academy** selecciona `LabInstanceProfile`).
-2. Conéctate por SSH a tu EC2:
-   ```bash
-   ssh -i tu-llave.pem ubuntu@TU_IP_PUBLICA_EC2
-   ```
-3. Clona el proyecto en `/opt/ecoraee`:
-   ```bash
-   sudo mkdir -p /opt/ecoraee
-   sudo chown -R ubuntu:ubuntu /opt/ecoraee
-   git clone https://github.com/TU_USUARIO/TU_REPO.git /opt/ecoraee
-   ```
-4. Crea el archivo `/opt/ecoraee/backend/.env` basado en `backend/.env.example`:
+1. **Clúster ECS:** Crea `<ECS_CLUSTER_NAME>` habilitando Container Insights y el namespace de Service Connect `<SERVICE_CONNECT_NAMESPACE>`.
+2. **Task Definitions (5 independientes):**
+   - **Launch type:** `FARGATE`
+   - **Network mode:** `awsvpc`
+   - **CPU / Memory base recomendada:** `0.25 vCPU / 512 MB` (`auditoria`, `autenticar`, `catalogos`) y `0.5 vCPU / 1024 MB` (`trazabilidad`, `red`).
+   - **Execution Role:** `<ECS_EXECUTION_ROLE_ARN>`.
+   - **Task Role:** `<TRAZABILIDAD_TASK_ROLE_ARN>` solo en `trazabilidad`.
+   - **Port mapping:** Puerto del microservicio (`tcp`), con `name` igual al nombre del servicio para Service Connect.
+   - **Health check del contenedor:** `CMD-SHELL, curl -sf http://localhost:<PORT>/health || exit 1`.
+3. **Application Load Balancer (ALB):**
+   - Desplegado en `<PUBLIC_SUBNET_IDS>` con Security Group `<ALB_SG_ID>` permitiendo `80/443` desde Internet.
+   - Crea 5 **Target Groups** tipo `ip` (requisito de `awsvpc`/Fargate), cada uno con Health Check HTTP en `/health`:
+     - `tg-ecoraee-autenticar` (`:8001`) → regla `/auth/*`
+     - `tg-ecoraee-catalogos` (`:8002`) → regla `/catalogos/*`
+     - `tg-ecoraee-trazabilidad` (`:8003`) → reglas `/solicitudes/*` y `/dispositivos/*`
+     - `tg-ecoraee-red` (`:8004`) → regla `/red/*`
+     - `tg-ecoraee-auditoria` (`:8005`) → regla `/auditoria/*`
+4. **Security Group de Tareas ECS (`<ECS_TASKS_SG_ID>`):**
+   - **Inbound:** puertos `8001-8005` desde `<ALB_SG_ID>` y desde el propio `<ECS_TASKS_SG_ID>` (comunicación interna VPC).
+   - **Outbound:** HTTPS (`443`) para ECR/S3/CloudWatch/Secrets Manager (vía NAT Gateway o VPC Endpoints) y TCP `1433` hacia `<RDS_SG_ID>`.
+5. **ECS Services (5 independientes):**
+   - Ubicados en `<PRIVATE_SUBNET_IDS>`, `Assign public IP: DISABLED`, vinculados a su respectivo Target Group y con ECS Service Connect habilitado (cliente + servidor) para resolución DNS interna síncrona.
+
+---
+
+## 11. Despliegue del Frontend React hacia S3 + CloudFront
+
+1. Configura `frontend/.env.production`:
    ```env
-   # AWS RDS SQL Server (MyDbContext.py lee esta variable automáticamente)
-   DATABASE_URL=mssql+pyodbc://admin:TU_PASSWORD@ecoraee-sqlserver.xxxxxxxxxxxx.us-east-1.rds.amazonaws.com:1433/EcoRAEE_DB?driver=ODBC+Driver+17+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
-
-   # Orígenes permitidos (URL de tu bucket S3 del frontend)
-   CORS_ORIGINS=http://ecoraee-cloud-frontend-tuempresa.s3-website-us-east-1.amazonaws.com,http://localhost:3000
-
-   BACKEND_BASE_URL=http://TU_IP_PUBLICA_EC2
-
-   # Desactivar almacenamiento local para usar AWS S3
-   USE_LOCAL_STORAGE=false
-   AWS_REGION=us-east-1
-   AWS_BUCKET_EVIDENCIAS=ecoraee-cloud-evidencias-tuempresa
-   S3_PREFIX=evidencias
-
-   # Si tu EC2 tiene IAM Role (o LabInstanceProfile), deja estas 3 líneas vacías.
-   # Si usas credenciales temporales de AWS Academy, complétalas aquí:
-   AWS_ACCESS_KEY_ID=
-   AWS_SECRET_ACCESS_KEY=
-   AWS_SESSION_TOKEN=
-
-   # true si el bucket de evidencias es privado (recomendado); false si es público
-   S3_USE_PRESIGNED_URLS=true
-   S3_PRESIGNED_EXPIRATION=86400
+   VITE_API_URL=https://<ALB_CUSTOM_DOMAIN_OR_DNS>
    ```
-5. Ejecuta el script de aprovisionamiento incluido en el repositorio:
-   ```bash
-   chmod +x /opt/ecoraee/deploy/setup_ec2.sh
-   /opt/ecoraee/deploy/setup_ec2.sh
-   ```
-   Este script instala:
-   - `msodbcsql17` (Microsoft ODBC Driver 17 for SQL Server) y `unixodbc-dev`.
-   - Entorno virtual `venv` e instalación de `backend/requirements.txt`.
-   - Servicio `systemd` (`ecoraee-backend.service`) ejecutando Gunicorn + UvicornWorker.
-   - Proxy inverso **Nginx** exponiendo la API en el puerto `80`.
-6. Verifica que el backend esté sano y conectado a RDS y S3:
-   ```bash
-   curl http://localhost/health
-   ```
-   Debes ver `"status": "healthy"`, `"database": "connected"` y `"mode": "aws_s3"`.
-   También puedes abrir en el navegador la documentación Swagger de todos los DTOs y UUIDs en:
-   `http://TU_IP_PUBLICA_EC2/docs`
-
----
-
-## Paso 4: Compilar y Subir el Frontend React al Bucket S3
-
-En tu máquina local (dentro de la carpeta `frontend/`):
-
-1. Crea el archivo `frontend/.env.production`:
-   ```env
-   VITE_API_URL=http://TU_IP_PUBLICA_EC2
-   ```
-2. Instala dependencias y genera el bundle de producción:
+2. Compila y sincroniza:
    ```bash
    cd frontend
    npm install
    npm run build
+   aws s3 sync dist/ s3://<S3_BUCKET_FRONTEND> --delete
+   aws cloudfront create-invalidation --distribution-id <CLOUDFRONT_DISTRIBUTION_ID> --paths "/*"
    ```
-3. Sube la carpeta `frontend/dist` a tu bucket S3 del frontend:
-   - **Con AWS CLI:**
-     ```bash
-     aws s3 sync dist/ s3://ecoraee-cloud-frontend-tuempresa --delete
-     ```
-   - **O manualmente:** desde la consola de AWS S3, entra al bucket del frontend y sube todo el contenido de `frontend/dist/`.
-4. Abre tu aplicación en el navegador usando el endpoint del bucket S3:
-   `http://ecoraee-cloud-frontend-tuempresa.s3-website-us-east-1.amazonaws.com`
 
 ---
 
-## Paso 5: Pruebas de Verificación Post-Despliegue
+## 12. Actualización y Despliegue Independiente de un Microservicio
 
-1. **Verificar `/health`:** Confirmar conexión a RDS SQL Server y modo `aws_s3`.
-2. **Catálogos en BD (`/catalogos`):**
-   - Crea una nueva **Categoría** (se genera un UUID en `CATEGORIA`).
-   - Crea un nuevo **Objeto RAEE** asociado a esa categoría (se genera un UUID en `OBJETO`).
-3. **Dispositivos (`/dispositivos`):**
-   - Pulsa **Registrar Nuevo RAEE** y verifica que tanto la Categoría como el Objeto solo pueden seleccionarse de los registros guardados en la base de datos (sin entrada libre).
-4. **Evidencias en S3:**
-   - Cierra un dispositivo adjuntando un archivo `.pdf` o `.png`.
-   - Verifica en el bucket `ecoraee-cloud-evidencias` que el archivo aparezca dentro de `evidencias/evidencia_<uuid>.<ext>` y que el enlace en la trazabilidad abra correctamente.
+Cada microservicio puede actualizarse sin reconstruir ni reiniciar los demás:
+
+```bash
+SERVICE=<autenticar|catalogos|trazabilidad|red|auditoria>
+TAG=<NEW_IMAGE_TAG>
+
+docker build -t ecoraee/${SERVICE}:${TAG} ./backend/${SERVICE}
+docker tag ecoraee/${SERVICE}:${TAG} \
+  <AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/ecoraee/${SERVICE}:${TAG}
+docker push \
+  <AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/ecoraee/${SERVICE}:${TAG}
+
+aws ecs update-service \
+  --cluster <ECS_CLUSTER_NAME> \
+  --service ecoraee-${SERVICE} \
+  --force-new-deployment \
+  --region <AWS_REGION>
+```
 
 ---
 
-## Troubleshooting Común
+## 13. Verificación Post-Despliegue
 
-| Problema | Causa probable | Solución |
-| --- | --- | --- |
-| `Can't open lib 'ODBC Driver 17 for SQL Server'` | Falta el driver ODBC de Microsoft en Ubuntu | Ejecuta `/opt/ecoraee/deploy/setup_ec2.sh` o verifica `odbcinst -q -d`. |
-| Timeout conectando a RDS | Security Group de RDS no permite puerto `1433` desde EC2 | Agrega una regla Inbound TCP `1433` en `ecoraee-rds-sg` con origen `ecoraee-ec2-sg`. |
-| Error `CORS` en el navegador | La URL del bucket S3 no está en `CORS_ORIGINS` | Agrega el endpoint exacto (sin `/` al final) en `backend/.env` y reinicia: `sudo systemctl restart ecoraee-backend`. |
-| Error `403 / AccessDenied` al subir a S3 | EC2 sin IAM Role o token de AWS Academy expirado | Adjunta `LabInstanceProfile` a la EC2 o actualiza `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` en `.env`. |
-| Ver logs en tiempo real en EC2 | Diagnóstico de errores del backend | `sudo journalctl -u ecoraee-backend -f` |
+1. Verifica `/health` en cada Target Group del ALB y confirma `"status": "healthy"` y `"database": "connected"`.
+2. Si la base de datos RDS está vacía, ejecuta la inicialización respetando el orden del DAG:
+   - `POST /seed` en `autenticar`
+   - `POST /seed` en `catalogos`
+   - `POST /seed` en `trazabilidad`
+   - `POST /seed` en `red`
+3. Verifica en CloudWatch Logs que los 5 Log Groups estén recibiendo trazas sin errores de conexión.
+4. Prueba el flujo completo desde el frontend en CloudFront: login, catálogos, registro de solicitud/lote/dispositivo, evaluación técnica (RN-02), cierre con evidencia en S3 (`trazabilidad`) y simulación Edmonds-Karp (`red`).
