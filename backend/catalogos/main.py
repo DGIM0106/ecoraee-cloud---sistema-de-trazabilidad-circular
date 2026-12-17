@@ -1,12 +1,14 @@
 import logging
 import os
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import models  # noqa: F401
 from MyDBContext import check_db_connection, create_all_tables, get_app_env, get_database_name
 from routers import router_catalogs
+from services.s3_service import get_storage_status
 from services.seed_service import seed_initial_data
 
 load_dotenv()
@@ -56,11 +58,13 @@ def root():
         "database_name": get_database_name(),
         "sistema": "EcoRAEE Cloud API",
         "version": "2.0.0",
+        "almacenamiento": get_storage_status(),
         "estado": "Operativo",
     }
 
 
 @app.post("/seed", tags=["Inicialización"])
+@app.post("/catalogos/seed", tags=["Inicialización"])
 def inicializar_datos_base():
     seed_initial_data()
     return {"message": "Catálogos maestros e inventario inicial verificados / creados correctamente."}
@@ -69,14 +73,18 @@ def inicializar_datos_base():
 @app.get("/health")
 def health_check():
     db_ok, db_error = check_db_connection()
-    return {
+    payload = {
         "servicio": "catalogos",
         "environment": get_app_env(),
         "database_name": get_database_name(),
-        "status": "healthy" if db_ok else "degraded",
+        "status": "healthy" if db_ok else "unhealthy",
         "database": "connected" if db_ok else "error",
         "database_error": db_error,
+        "storage": get_storage_status(),
     }
+    if not db_ok:
+        return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=payload)
+    return payload
 
 
 if __name__ == "__main__":

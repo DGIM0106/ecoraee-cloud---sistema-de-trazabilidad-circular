@@ -1,13 +1,15 @@
 import logging
 import os
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import models  # noqa: F401
 from MyDBContext import check_db_connection, create_all_tables, get_app_env, get_database_name
 from routers import router_network
 from services.seed_service import seed_initial_data
+from services.sns_service import get_sns_status
 
 load_dotenv()
 
@@ -56,11 +58,13 @@ def root():
         "database_name": get_database_name(),
         "sistema": "EcoRAEE Cloud API",
         "version": "2.0.0",
+        "notificaciones_sns": get_sns_status(),
         "estado": "Operativo",
     }
 
 
 @app.post("/seed", tags=["Inicialización"])
+@app.post("/red/seed", tags=["Inicialización"])
 def inicializar_datos_base():
     try:
         seed_initial_data()
@@ -72,14 +76,18 @@ def inicializar_datos_base():
 @app.get("/health")
 def health_check():
     db_ok, db_error = check_db_connection()
-    return {
+    payload = {
         "servicio": "red",
         "environment": get_app_env(),
         "database_name": get_database_name(),
-        "status": "healthy" if db_ok else "degraded",
+        "status": "healthy" if db_ok else "unhealthy",
         "database": "connected" if db_ok else "error",
         "database_error": db_error,
+        "sns": get_sns_status(),
     }
+    if not db_ok:
+        return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=payload)
+    return payload
 
 
 if __name__ == "__main__":

@@ -34,11 +34,13 @@ class RolResponseDTO(BaseDTO):
 
 class UsuarioLoginDTO(BaseDTO):
     correo: str = Field(..., min_length=3, max_length=100)
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class UsuarioCreateDTO(BaseDTO):
     nombre: str = Field(..., min_length=2, max_length=100)
     correo: str = Field(..., min_length=5, max_length=100)
+    password: str = Field(..., min_length=6, max_length=128)
     id_organizacion: UUID
     id_rol: UUID
 
@@ -46,6 +48,7 @@ class UsuarioCreateDTO(BaseDTO):
 class UsuarioUpdateDTO(BaseDTO):
     nombre: Optional[str] = Field(default=None, min_length=2, max_length=100)
     correo: Optional[str] = Field(default=None, min_length=5, max_length=100)
+    password: Optional[str] = Field(default=None, min_length=6, max_length=128)
     id_organizacion: Optional[UUID] = None
     id_rol: Optional[UUID] = None
 

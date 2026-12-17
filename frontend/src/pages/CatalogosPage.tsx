@@ -10,6 +10,8 @@ import {
   ShieldAlert,
   Tag,
   Cpu,
+  ImagePlus,
+  ImageOff,
 } from "lucide-react";
 import apiClient from "../api/client";
 import { CategoriaDTO, ObjetoDTO, UUID } from "../types";
@@ -43,6 +45,9 @@ const CatalogosPage: React.FC = () => {
   const [pesoObj, setPesoObj] = useState("");
   const [descObj, setDescObj] = useState("");
   const [idCatObj, setIdCatObj] = useState<UUID>("");
+  const [imagenArchivo, setImagenArchivo] = useState<File | null>(null);
+  const [imagenPreview, setImagenPreview] = useState<string | null>(null);
+  const [eliminarImagenActual, setEliminarImagenActual] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -164,6 +169,9 @@ const CatalogosPage: React.FC = () => {
     setPesoObj("");
     setDescObj("");
     setIdCatObj(categorias[0]?.id_categoria || "");
+    setImagenArchivo(null);
+    setImagenPreview(null);
+    setEliminarImagenActual(false);
     setModalObj("NEW");
   };
 
@@ -176,7 +184,28 @@ const CatalogosPage: React.FC = () => {
     setPesoObj(obj.peso_estimado_kg != null ? String(obj.peso_estimado_kg) : "");
     setDescObj(obj.descripcion || "");
     setIdCatObj(obj.id_categoria);
+    setImagenArchivo(null);
+    setImagenPreview(obj.imagen_url || null);
+    setEliminarImagenActual(false);
     setModalObj(obj);
+  };
+
+  const handleSeleccionarImagen = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    setImagenArchivo(file);
+    setEliminarImagenActual(false);
+    if (file) {
+      const objectUrl = URL.createObjectURL(file);
+      setImagenPreview(objectUrl);
+    }
+  };
+
+  const handleQuitarImagen = () => {
+    setImagenArchivo(null);
+    setImagenPreview(null);
+    if (modalObj && modalObj !== "NEW" && modalObj.imagen_url) {
+      setEliminarImagenActual(true);
+    }
   };
 
   const handleGuardarObjeto = async (e: React.FormEvent) => {
@@ -197,15 +226,35 @@ const CatalogosPage: React.FC = () => {
         peso_estimado_kg: pesoObj.trim() ? Number(pesoObj) : null,
         id_categoria: idCatObj,
       };
+      let savedId: UUID = "";
       if (modalObj === "NEW") {
-        await apiClient.post("/catalogos/objetos", payload);
+        const created = await apiClient.post<ObjetoDTO>("/catalogos/objetos", payload);
+        savedId = created.data.id_objeto;
       } else if (modalObj) {
-        await apiClient.put(`/catalogos/objetos/${modalObj.id_objeto}`, payload);
+        const updated = await apiClient.put<ObjetoDTO>(
+          `/catalogos/objetos/${modalObj.id_objeto}`,
+          payload
+        );
+        savedId = updated.data.id_objeto;
       }
+
+      if (savedId && imagenArchivo) {
+        const formData = new FormData();
+        formData.append("archivo", imagenArchivo);
+        await apiClient.post<ObjetoDTO>(`/catalogos/objetos/${savedId}/imagen`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      } else if (savedId && eliminarImagenActual) {
+        await apiClient.delete(`/catalogos/objetos/${savedId}/imagen`);
+      }
+
       setModalObj(null);
+      setImagenArchivo(null);
+      setImagenPreview(null);
+      setEliminarImagenActual(false);
       await cargarCatalogos();
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || "Error al guardar el objeto.");
+      setFormError(err.response?.data?.detail || "Error al guardar el objeto o subir su imagen a S3.");
     } finally {
       setSubmitting(false);
     }
@@ -358,6 +407,7 @@ const CatalogosPage: React.FC = () => {
               <table className="w-full text-xs text-left">
                 <thead className="bg-[#F2F7F4] text-[#274C3D] uppercase text-[10px] tracking-wider font-bold">
                   <tr>
+                    <th className="py-3 px-4">Foto S3</th>
                     <th className="py-3 px-4">Código</th>
                     <th className="py-3 px-4">Objeto</th>
                     <th className="py-3 px-4">Marca / Modelo</th>
@@ -369,6 +419,19 @@ const CatalogosPage: React.FC = () => {
                 <tbody className="divide-y divide-[#EBF2EE]">
                   {objetosFiltrados.map((obj) => (
                     <tr key={obj.id_objeto} className="hover:bg-[#F9FCFA]">
+                      <td className="py-3 px-4">
+                        {obj.imagen_url ? (
+                          <img
+                            src={obj.imagen_url}
+                            alt={obj.nombre_objeto}
+                            className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-[#EBF2EE]"
+                          />
+                        ) : (
+                          <div className="w-11 h-11 rounded-xl bg-[#F2F7F4] border border-slate-200/80 flex items-center justify-center text-slate-400">
+                            <ImageOff className="w-4 h-4" />
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-4">
                         <div className="font-mono font-bold text-[#274C3D]">
                           {obj.codigo_objeto}
@@ -554,7 +617,7 @@ const CatalogosPage: React.FC = () => {
       {/* MODAL OBJETO */}
       {modalObj && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 border border-slate-200/80 shadow-xl">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 border border-slate-200/80 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#1F2925]">
                 {modalObj === "NEW" ? "Nuevo objeto RAEE" : "Editar objeto del catálogo"}
@@ -646,6 +709,44 @@ const CatalogosPage: React.FC = () => {
                   placeholder="Especificaciones generales del equipo..."
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
                 />
+              </FormField>
+
+              <FormField label="Imagen del Producto (se sube a Amazon S3)">
+                <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-slate-200/80 space-y-3">
+                  <div className="flex items-center gap-3">
+                    {imagenPreview ? (
+                      <img
+                        src={imagenPreview}
+                        alt="Vista previa"
+                        className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl bg-[#EBF2EE] border border-[#C5D8CF] flex items-center justify-center text-[#274C3D] shrink-0">
+                        <ImagePlus className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={handleSeleccionarImagen}
+                        className="block w-full text-[11px] text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-bold file:bg-[#EBF2EE] file:text-[#274C3D] hover:file:bg-[#d8e7df] cursor-pointer"
+                      />
+                      <p className="text-[10px] text-slate-500">
+                        Formatos permitidos: JPG, PNG, WEBP o GIF. La imagen se almacena en S3 y su URL se guarda en el microservicio de catálogos.
+                      </p>
+                      {imagenPreview && (
+                        <button
+                          type="button"
+                          onClick={handleQuitarImagen}
+                          className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Quitar imagen
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </FormField>
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-[#EBF2EE]">

@@ -1,4 +1,4 @@
-# Guía de Despliegue en AWS — EcoRAEE Cloud (ECS Fargate + ECR + RDS + S3 + CloudFront + CloudWatch + IAM)
+# Guía de Despliegue en AWS — EcoRAEE Cloud (ECS Fargate + ECR + RDS + S3 + SNS + CloudFront + CloudWatch + IAM)
 
 Esta guía documenta el despliegue de **EcoRAEE Cloud** bajo su arquitectura de **microservicios síncronos en FastAPI + Uvicorn**, preparados para contenedores independientes en **Amazon ECS con AWS Fargate**.
 
@@ -41,6 +41,8 @@ flowchart LR
     end
 
     TRAZ -->|boto3 sincrono via IAM Task Role| S3E
+    TRAZ -->|boto3 sincrono via IAM Task Role| SNS["Amazon SNS (Notificaciones de Eventos)"]
+    RED -->|boto3 sincrono via IAM Task Role| SNS
     VPC -->|awslogs driver| CW["Amazon CloudWatch Logs"]
     ECR["Amazon ECR (5 Repositorios)"] -.->|Pull de imagenes| VPC
 ```
@@ -54,21 +56,22 @@ flowchart LR
 | **AWS Fargate** | Ejecución serverless de contenedores FastAPI/Uvicorn sin administrar instancias EC2 ni Nginx interno. |
 | **Amazon RDS** | Motor central SQL Server con una base de datos independiente por microservicio (`EcoRAEE_Autenticar_DB`, `EcoRAEE_Catalogos_DB`, `EcoRAEE_Trazabilidad_DB`, `EcoRAEE_Red_DB`, `EcoRAEE_Auditoria_DB`). |
 | **Amazon S3** | Almacenamiento persistente de evidencias RAEE (`trazabilidad`) y artefactos estáticos del frontend. |
+| **Amazon SNS** | Comunicación desacoplada basada en eventos (publicación síncrona con `boto3` desde `trazabilidad` y `red` hacia suscriptores como email o SQS). |
 | **Amazon CloudFront** | Distribución CDN del frontend React y, cuando corresponda, acceso a recursos estáticos/públicos en S3 (no se usa para comunicación interna entre microservicios). |
 | **Amazon CloudWatch** | Recolección centralizada de logs (`stdout`/`stderr`) y métricas de salud de cada contenedor. |
-| **AWS IAM** | Roles de mínimo privilegio (`ecsTaskExecutionRole` y Task Role específico para S3 en `trazabilidad`). |
+| **AWS IAM** | Roles de mínimo privilegio (`ecsTaskExecutionRole`, Task Role para S3+SNS en `trazabilidad` y Task Role para SNS en `red`). |
 
 ---
 
 ## 2. Microservicios y Responsabilidades
 
-| Microservicio | Directorio | Puerto por defecto | Rutas ALB | Dependencias HTTP internas | Acceso S3 |
+| Microservicio | Directorio | Puerto por defecto | Rutas ALB | Dependencias HTTP internas | Servicios AWS (`boto3`) |
 | --- | --- | :---: | --- | --- | :---: |
 | `auditoria` | `backend/auditoria` | `8005` | `/auditoria/*` | Ninguna | No |
 | `autenticar` | `backend/autenticar` | `8001` | `/auth/*` | `auditoria` | No |
-| `catalogos` | `backend/catalogos` | `8002` | `/catalogos/*` | `autenticar`, `auditoria` | No |
-| `trazabilidad` | `backend/trazabilidad` | `8003` | `/solicitudes/*`, `/dispositivos/*` | `autenticar`, `catalogos`, `auditoria` | Sí (`boto3`) |
-| `red` | `backend/red` | `8004` | `/red/*` | `autenticar`, `catalogos`, `trazabilidad`, `auditoria` | No |
+| `catalogos` | `backend/catalogos` | `8002` | `/catalogos/*` | `autenticar`, `auditoria` | S3 (`productos/`) |
+| `trazabilidad` | `backend/trazabilidad` | `8003` | `/solicitudes/*`, `/dispositivos/*` | `autenticar`, `catalogos`, `auditoria` | S3 + SNS |
+| `red` | `backend/red` | `8004` | `/red/*` | `autenticar`, `catalogos`, `trazabilidad`, `auditoria` | SNS |
 
 ---
 
@@ -86,7 +89,7 @@ Define y prepara los siguientes valores en tu cuenta de AWS:
 - `<CLOUDFRONT_EVIDENCIAS_URL>`: Opcional, dominio CloudFront si se distribuyen evidencias públicas.
 - `<ECS_CLUSTER_NAME>`: Nombre del clúster ECS (ejemplo: `ecoraee-cluster`).
 - `<SERVICE_CONNECT_NAMESPACE>`: Namespace privado de ECS Service Connect / AWS Cloud Map (ejemplo: `ecoraee.local`).
-- `<JWT_SECRET_KEY>`: Secreto criptográfico almacenado en AWS Secrets Manager (para `autenticar`).
+- `<SNS_TOPIC_ARN>`: ARN del tópico de Amazon SNS para eventos de trazabilidad y alertas (ejemplo: `arn:aws:sns:<AWS_REGION>:<AWS_ACCOUNT_ID>:ecoraee-eventos`).
 
 ---
 
@@ -133,7 +136,7 @@ Utilizado por el agente de ECS Fargate para descargar imágenes desde ECR, envia
 
 ### 6.2 ECS Task Role para `trazabilidad` (`<TRAZABILIDAD_TASK_ROLE_ARN>`)
 
-Otorga acceso exclusivo al bucket de evidencias sin claves estáticas (`AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` deben permanecer vacías en producción):
+Otorga acceso exclusivo al bucket de evidencias y publicación al tópico SNS sin claves estáticas (`AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` deben permanecer vacías en producción):
 
 ```json
 {
@@ -161,12 +164,40 @@ Otorga acceso exclusivo al bucket de evidencias sin claves estáticas (`AWS_ACCE
           "s3:prefix": ["evidencias/*"]
         }
       }
+    },
+    {
+      "Sid": "EcoRAEEEventosSNSPublish",
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish"
+      ],
+      "Resource": "<SNS_TOPIC_ARN>"
     }
   ]
 }
 ```
 
-Los microservicios `autenticar`, `catalogos`, `red` y `auditoria` **no requieren permisos sobre S3**; pueden utilizar un Task Role sin permisos de S3 o no asignar Task Role si no consumen servicios de AWS.
+### 6.3 ECS Task Role para `red` (`<RED_TASK_ROLE_ARN>`)
+
+Permite únicamente publicar eventos de alertas operativas y escenarios en Amazon SNS (sin acceso a S3):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EcoRAEERedSNSPublish",
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish"
+      ],
+      "Resource": "<SNS_TOPIC_ARN>"
+    }
+  ]
+}
+```
+
+Los microservicios `autenticar` y `auditoria` **no requieren permisos sobre S3 ni SNS**; no necesitan Task Role adicional. Para `catalogos` (imágenes de productos), otorga un Task Role de mínimo privilegio con `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` únicamente sobre `arn:aws:s3:::<S3_BUCKET_EVIDENCIAS>/productos/*`.
 
 ---
 
@@ -248,7 +279,6 @@ Cada Task Definition utiliza el driver `awslogs`:
 ### Variables específicas por microservicio
 
 - **`autenticar`:**
-  - `JWT_SECRET_KEY` (vía `secrets` desde Secrets Manager)
   - `AUDITORIA_SERVICE_URL=http://auditoria.<SERVICE_CONNECT_NAMESPACE>:8005`
 - **`catalogos`:**
   - `AUTENTICAR_SERVICE_URL=http://autenticar.<SERVICE_CONNECT_NAMESPACE>:8001`
@@ -260,10 +290,13 @@ Cada Task Definition utiliza el driver `awslogs`:
   - `S3_USE_PRESIGNED_URLS=true`
   - `S3_PRESIGNED_EXPIRATION=86400`
   - `CLOUDFRONT_EVIDENCIAS_URL=<CLOUDFRONT_EVIDENCIAS_URL>` *(opcional)*
+  - `SNS_TOPIC_ARN=<SNS_TOPIC_ARN>` *(opcional, activa publicación síncrona en SNS)*
   - `AUTENTICAR_SERVICE_URL=http://autenticar.<SERVICE_CONNECT_NAMESPACE>:8001`
   - `CATALOGOS_SERVICE_URL=http://catalogos.<SERVICE_CONNECT_NAMESPACE>:8002`
   - `AUDITORIA_SERVICE_URL=http://auditoria.<SERVICE_CONNECT_NAMESPACE>:8005`
 - **`red`:**
+  - `AWS_REGION=<AWS_REGION>`
+  - `SNS_TOPIC_ARN=<SNS_TOPIC_ARN>` *(opcional, activa publicación síncrona en SNS)*
   - `AUTENTICAR_SERVICE_URL=http://autenticar.<SERVICE_CONNECT_NAMESPACE>:8001`
   - `CATALOGOS_SERVICE_URL=http://catalogos.<SERVICE_CONNECT_NAMESPACE>:8002`
   - `TRAZABILIDAD_SERVICE_URL=http://trazabilidad.<SERVICE_CONNECT_NAMESPACE>:8003`
@@ -279,7 +312,7 @@ Cada Task Definition utiliza el driver `awslogs`:
    - **Network mode:** `awsvpc`
    - **CPU / Memory base recomendada:** `0.25 vCPU / 512 MB` (`auditoria`, `autenticar`, `catalogos`) y `0.5 vCPU / 1024 MB` (`trazabilidad`, `red`).
    - **Execution Role:** `<ECS_EXECUTION_ROLE_ARN>`.
-   - **Task Role:** `<TRAZABILIDAD_TASK_ROLE_ARN>` solo en `trazabilidad`.
+   - **Task Role:** `<TRAZABILIDAD_TASK_ROLE_ARN>` en `trazabilidad` y `<RED_TASK_ROLE_ARN>` en `red`.
    - **Port mapping:** Puerto del microservicio (`tcp`), con `name` igual al nombre del servicio para Service Connect.
    - **Health check del contenedor:** `CMD-SHELL, curl -sf http://localhost:<PORT>/health || exit 1`.
 3. **Application Load Balancer (ALB):**
@@ -340,11 +373,11 @@ aws ecs update-service \
 
 ## 13. Verificación Post-Despliegue
 
-1. Verifica `/health` en cada Target Group del ALB y confirma `"status": "healthy"` y `"database": "connected"`.
-2. Si la base de datos RDS está vacía, ejecuta la inicialización respetando el orden del DAG:
-   - `POST /seed` en `autenticar`
-   - `POST /seed` en `catalogos`
-   - `POST /seed` en `trazabilidad`
-   - `POST /seed` en `red`
+1. Verifica `/health` en cada Target Group del ALB y confirma HTTP `200`, `"status": "healthy"` y `"database": "connected"` (si RDS no responde, `/health` retorna HTTP `503` para activar recuperación automática en ALB/ECS).
+2. Si la base de datos RDS está vacía, ejecuta la inicialización respetando el orden del DAG (disponible vía ALB o internamente en `/seed`):
+   - `POST /auth/seed` (`autenticar`)
+   - `POST /catalogos/seed` (`catalogos`)
+   - `POST /dispositivos/seed` (`trazabilidad`)
+   - `POST /red/seed` (`red`)
 3. Verifica en CloudWatch Logs que los 5 Log Groups estén recibiendo trazas sin errores de conexión.
 4. Prueba el flujo completo desde el frontend en CloudFront: login, catálogos, registro de solicitud/lote/dispositivo, evaluación técnica (RN-02), cierre con evidencia en S3 (`trazabilidad`) y simulación Edmonds-Karp (`red`).

@@ -80,6 +80,7 @@ class ObjetoCreateDTO(BaseDTO):
     modelo: str = Field(..., min_length=1, max_length=60)
     descripcion: Optional[str] = Field(default=None, max_length=250)
     peso_estimado_kg: Optional[float] = Field(default=None, gt=0)
+    imagen_url: Optional[str] = Field(default=None, max_length=2048)
     id_categoria: UUID
 
 
@@ -90,6 +91,7 @@ class ObjetoUpdateDTO(BaseDTO):
     modelo: Optional[str] = Field(default=None, min_length=1, max_length=60)
     descripcion: Optional[str] = Field(default=None, max_length=250)
     peso_estimado_kg: Optional[float] = Field(default=None, gt=0)
+    imagen_url: Optional[str] = Field(default=None, max_length=2048)
     id_categoria: Optional[UUID] = None
 
 
@@ -101,6 +103,7 @@ class ObjetoResponseDTO(BaseDTO):
     modelo: str
     descripcion: Optional[str] = None
     peso_estimado_kg: Optional[float] = None
+    imagen_url: Optional[str] = None
     id_categoria: UUID
     nombre_categoria: str
     codigo_categoria: str = ""

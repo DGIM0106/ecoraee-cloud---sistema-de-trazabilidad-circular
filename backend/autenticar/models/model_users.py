@@ -27,6 +27,7 @@ class ModelUsuario(SQLModel, table=True):
     id_usuario: UUID = Field(default_factory=uuid4, primary_key=True)
     nombre: str = Field(max_length=100)
     correo: str = Field(max_length=100, unique=True)
+    password_hash: Optional[str] = Field(default=None, max_length=255)
     id_organizacion: UUID = Field(foreign_key="ORGANIZACION.id_organizacion")
     id_rol: UUID = Field(foreign_key="ROL.id_rol")
 

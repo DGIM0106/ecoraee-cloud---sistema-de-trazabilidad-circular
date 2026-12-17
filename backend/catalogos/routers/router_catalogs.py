@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import List, Optional
 from uuid import UUID
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from sqlmodel import select
 from MyDBContext import SessionDep
 from models.model_catalogs import (
@@ -36,6 +36,11 @@ from dtos.dto_catalogs import (
     InventarioResponseDTO,
 )
 from services.http_client import fetch_organizaciones, fetch_roles, registrar_auditoria
+from services.s3_service import (
+    delete_product_image,
+    resolve_product_image_url,
+    upload_product_image,
+)
 
 catalogos = APIRouter(prefix="/catalogos", tags=["Catálogos, Objetos e Inventario"])
 
@@ -53,7 +58,9 @@ def _to_centro_dto(c: ModelCentro, tipo_map: dict) -> CentroResponseDTO:
     )
 
 
-def _to_objeto_dto(obj: ModelObjeto, cat_map: dict) -> ObjetoResponseDTO:
+def _to_objeto_dto(
+    obj: ModelObjeto, cat_map: dict, resolved_image_url: Optional[str] = None
+) -> ObjetoResponseDTO:
     cat = cat_map.get(obj.id_categoria)
     return ObjetoResponseDTO(
         id_objeto=obj.id_objeto,
@@ -63,6 +70,11 @@ def _to_objeto_dto(obj: ModelObjeto, cat_map: dict) -> ObjetoResponseDTO:
         modelo=obj.modelo,
         descripcion=obj.descripcion,
         peso_estimado_kg=float(obj.peso_estimado_kg) if obj.peso_estimado_kg is not None else None,
+        imagen_url=(
+            resolved_image_url
+            if resolved_image_url is not None
+            else resolve_product_image_url(obj.imagen_url)
+        ),
         id_categoria=obj.id_categoria,
         nombre_categoria=cat.nombre_categoria if cat else "Sin Categoría",
         codigo_categoria=cat.codigo_categoria if cat else "",
@@ -431,6 +443,7 @@ def crear_objeto(data: ObjetoCreateDTO, session: SessionDep):
             if data.peso_estimado_kg is not None
             else None
         ),
+        imagen_url=data.imagen_url.strip() if data.imagen_url and data.imagen_url.strip() else None,
         id_categoria=data.id_categoria,
     )
     session.add(obj)
@@ -483,6 +496,8 @@ def actualizar_objeto(id_objeto: UUID, data: ObjetoUpdateDTO, session: SessionDe
         obj.descripcion = data.descripcion.strip()
     if data.peso_estimado_kg is not None:
         obj.peso_estimado_kg = Decimal(str(round(data.peso_estimado_kg, 2)))
+    if data.imagen_url is not None:
+        obj.imagen_url = data.imagen_url.strip() or None
     if data.id_categoria is not None:
         if not session.get(ModelCategoria, data.id_categoria):
             raise HTTPException(status_code=404, detail="La categoría seleccionada no existe.")
@@ -501,6 +516,75 @@ def actualizar_objeto(id_objeto: UUID, data: ObjetoUpdateDTO, session: SessionDe
     return _to_objeto_dto(obj, {cat.id_categoria: cat} if cat else {})
 
 
+@catalogos.post("/objetos/{id_objeto}/imagen", response_model=ObjetoResponseDTO)
+def subir_imagen_objeto(
+    id_objeto: UUID,
+    session: SessionDep,
+    archivo: UploadFile = File(...),
+):
+    obj = session.get(ModelObjeto, id_objeto)
+    if not obj:
+        raise HTTPException(status_code=404, detail="Objeto no encontrado.")
+
+    if not archivo or not archivo.filename:
+        raise HTTPException(status_code=400, detail="Debes adjuntar un archivo de imagen.")
+
+    imagen_anterior = obj.imagen_url
+    try:
+        s3_key, access_url = upload_product_image(
+            file_obj=archivo.file,
+            filename=archivo.filename,
+            content_type=archivo.content_type,
+            id_objeto=str(id_objeto),
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re_err:
+        raise HTTPException(status_code=502, detail=str(re_err))
+
+    obj.imagen_url = s3_key
+    session.add(obj)
+    session.commit()
+    session.refresh(obj)
+
+    if imagen_anterior and imagen_anterior != s3_key:
+        delete_product_image(imagen_anterior)
+
+    registrar_auditoria(
+        tabla_afectada="OBJETO",
+        tipo_operacion="UPDATE",
+        detalle=f"Imagen cargada en S3 para objeto {obj.codigo_objeto} ({obj.nombre_objeto})",
+    )
+    cat = session.get(ModelCategoria, obj.id_categoria)
+    return _to_objeto_dto(
+        obj,
+        {cat.id_categoria: cat} if cat else {},
+        resolved_image_url=access_url,
+    )
+
+
+@catalogos.delete("/objetos/{id_objeto}/imagen", response_model=ObjetoResponseDTO)
+def eliminar_imagen_objeto(id_objeto: UUID, session: SessionDep):
+    obj = session.get(ModelObjeto, id_objeto)
+    if not obj:
+        raise HTTPException(status_code=404, detail="Objeto no encontrado.")
+
+    if obj.imagen_url:
+        delete_product_image(obj.imagen_url)
+        obj.imagen_url = None
+        session.add(obj)
+        session.commit()
+        session.refresh(obj)
+        registrar_auditoria(
+            tabla_afectada="OBJETO",
+            tipo_operacion="UPDATE",
+            detalle=f"Imagen eliminada de S3 para objeto {obj.codigo_objeto}",
+        )
+
+    cat = session.get(ModelCategoria, obj.id_categoria)
+    return _to_objeto_dto(obj, {cat.id_categoria: cat} if cat else {})
+
+
 @catalogos.delete("/objetos/{id_objeto}", response_model=MessageResponseDTO)
 def eliminar_objeto(id_objeto: UUID, session: SessionDep):
     obj = session.get(ModelObjeto, id_objeto)
@@ -508,8 +592,11 @@ def eliminar_objeto(id_objeto: UUID, session: SessionDep):
         raise HTTPException(status_code=404, detail="Objeto no encontrado.")
     try:
         nombre = obj.nombre_objeto
+        imagen_previa = obj.imagen_url
         session.delete(obj)
         session.commit()
+        if imagen_previa:
+            delete_product_image(imagen_previa)
         registrar_auditoria(
             tabla_afectada="OBJETO",
             tipo_operacion="DELETE",

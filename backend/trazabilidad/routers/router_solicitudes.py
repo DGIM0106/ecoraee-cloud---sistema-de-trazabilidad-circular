@@ -19,6 +19,7 @@ from services.http_client import (
     fetch_centros,
     registrar_auditoria,
 )
+from services.sns_service import publish_event
 
 solicitudes = APIRouter(prefix="/solicitudes", tags=["Solicitudes y Lotes"])
 
@@ -107,6 +108,16 @@ def crear_solicitud(data: SolicitudCreateDTO, session: SessionDep):
         detalle=f"Creación de solicitud {nueva.codigo_solicitud} en centro {centro['nombre_centro']}",
         id_usuario=data.id_usuario,
     )
+    publish_event(
+        event_type="SOLICITUD_CREADA",
+        subject=f"EcoRAEE - Nueva solicitud {nueva.codigo_solicitud}",
+        payload={
+            "id_solicitud": str(nueva.id_solicitud),
+            "codigo_solicitud": nueva.codigo_solicitud,
+            "estado_recoleccion": nueva.estado_recoleccion,
+            "centro": centro["nombre_centro"],
+        },
+    )
     return SolicitudResponseDTO(
         id_solicitud=nueva.id_solicitud,
         codigo_solicitud=nueva.codigo_solicitud,
@@ -152,6 +163,16 @@ def actualizar_solicitud(id_solicitud: UUID, data: SolicitudUpdateDTO, session: 
         id_usuario=data.id_usuario,
     )
     centro = fetch_centro_by_id(sol.id_centro)
+    publish_event(
+        event_type="SOLICITUD_ACTUALIZADA",
+        subject=f"EcoRAEE - Solicitud {sol.codigo_solicitud}: {sol.estado_recoleccion}",
+        payload={
+            "id_solicitud": str(sol.id_solicitud),
+            "codigo_solicitud": sol.codigo_solicitud,
+            "estado_recoleccion": sol.estado_recoleccion,
+            "centro": centro["nombre_centro"] if centro else "",
+        },
+    )
     return SolicitudResponseDTO(
         id_solicitud=sol.id_solicitud,
         codigo_solicitud=sol.codigo_solicitud,
@@ -246,6 +267,17 @@ def crear_lote(data: LoteCreateDTO, session: SessionDep):
         tipo_operacion="INSERT",
         detalle=f"Creación de lote {nuevo.codigo_lote} vinculado a solicitud {sol.codigo_solicitud}",
         id_usuario=data.id_usuario,
+    )
+    publish_event(
+        event_type="LOTE_CREADO",
+        subject=f"EcoRAEE - Nuevo lote {nuevo.codigo_lote}",
+        payload={
+            "id_lote": str(nuevo.id_lote),
+            "codigo_lote": nuevo.codigo_lote,
+            "codigo_solicitud": sol.codigo_solicitud,
+            "estado_recoleccion": sol.estado_recoleccion,
+            "centro": centro["nombre_centro"] if centro else "",
+        },
     )
     return LoteResponseDTO(
         id_lote=nuevo.id_lote,

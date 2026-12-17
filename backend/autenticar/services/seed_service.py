@@ -1,11 +1,21 @@
 from sqlmodel import Session, select
 from MyDBContext import engine
 from models.model_users import ModelOrganizacion, ModelRol, ModelUsuario
+from services.password_service import get_default_seed_password, hash_password
 
 
 def seed_initial_data() -> None:
+    default_pw_hash = hash_password(get_default_seed_password())
     with Session(engine) as session:
         if session.exec(select(ModelRol)).first() is not None:
+            usuarios_sin_clave = session.exec(
+                select(ModelUsuario).where(ModelUsuario.password_hash == None)  # noqa: E711
+            ).all()
+            if usuarios_sin_clave:
+                for u in usuarios_sin_clave:
+                    u.password_hash = default_pw_hash
+                    session.add(u)
+                session.commit()
             return
 
         rol_admin = ModelRol(
@@ -54,24 +64,28 @@ def seed_initial_data() -> None:
         u_admin = ModelUsuario(
             nombre="Anthony Romo",
             correo="anthony.romo@ecoraee.ec",
+            password_hash=default_pw_hash,
             id_organizacion=org_uide.id_organizacion,
             id_rol=rol_admin.id_rol,
         )
         u_tecnico = ModelUsuario(
             nombre="Ing. Carlos Mendoza",
             correo="carlos.mendoza@ecoraee.ec",
+            password_hash=default_pw_hash,
             id_organizacion=org_emgirs.id_organizacion,
             id_rol=rol_tecnico.id_rol,
         )
         u_operador = ModelUsuario(
             nombre="Elena Valencia",
             correo="elena.valencia@ecoraee.ec",
+            password_hash=default_pw_hash,
             id_organizacion=org_uide.id_organizacion,
             id_rol=rol_operador.id_rol,
         )
         u_logistico = ModelUsuario(
             nombre="Santiago Paredes",
             correo="santiago.paredes@ecoraee.ec",
+            password_hash=default_pw_hash,
             id_organizacion=org_ecotrans.id_organizacion,
             id_rol=rol_logistico.id_rol,
         )

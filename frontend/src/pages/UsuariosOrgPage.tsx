@@ -23,6 +23,7 @@ const UsuariosOrgPage: React.FC = () => {
 
   const [nombreUser, setNombreUser] = useState("");
   const [correoUser, setCorreoUser] = useState("");
+  const [passwordUser, setPasswordUser] = useState("");
   const [idOrgUser, setIdOrgUser] = useState<UUID>("");
   const [idRolUser, setIdRolUser] = useState<UUID>("");
 
@@ -80,20 +81,26 @@ const UsuariosOrgPage: React.FC = () => {
 
   const handleCrearUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombreUser.trim() || !correoUser.trim() || !idOrgUser || !idRolUser) {
+    if (!nombreUser.trim() || !correoUser.trim() || !passwordUser || !idOrgUser || !idRolUser) {
       alert("Todos los campos son obligatorios.");
+      return;
+    }
+    if (passwordUser.length < 6) {
+      alert("La contraseña debe tener al menos 6 caracteres.");
       return;
     }
     try {
       await apiClient.post("/auth/users", {
         nombre: nombreUser.trim(),
         correo: correoUser.trim(),
+        password: passwordUser,
         id_organizacion: idOrgUser,
         id_rol: idRolUser,
       });
       setModalUser(false);
       setNombreUser("");
       setCorreoUser("");
+      setPasswordUser("");
       await cargarTodo();
     } catch (err: any) {
       alert(err.response?.data?.detail || "Error al registrar el usuario.");
@@ -296,6 +303,16 @@ const UsuariosOrgPage: React.FC = () => {
                   value={correoUser}
                   onChange={(e) => setCorreoUser(e.target.value)}
                   placeholder="ejemplo@ecoraee.ec"
+                  required
+                />
+              </FormField>
+              <FormField label="Contraseña" hint="Mínimo 6 caracteres">
+                <Input
+                  type="password"
+                  value={passwordUser}
+                  onChange={(e) => setPasswordUser(e.target.value)}
+                  placeholder="••••••••"
+                  minLength={6}
                   required
                 />
               </FormField>

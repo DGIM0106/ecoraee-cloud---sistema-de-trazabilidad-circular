@@ -55,8 +55,10 @@ from services.s3_service import (
     delete_evidence_file,
     get_evidence_access_info,
     get_storage_status,
+    resolve_evidence_url,
     upload_evidence_file,
 )
+from services.sns_service import publish_event
 
 dispositivos = APIRouter(prefix="/dispositivos", tags=["Dispositivos y Trazabilidad RAEE"])
 
@@ -74,6 +76,22 @@ ROLES_EVALUADORES = {
     "Técnico Evaluador RAEE",
     "Administrador del Sistema",
 }
+
+
+def _to_evidencia_dto(
+    evi: ModelEvidencia, resolved_url: Optional[str] = None
+) -> EvidenciaResponseDTO:
+    return EvidenciaResponseDTO(
+        id_evidencia=evi.id_evidencia,
+        nombre_archivo=evi.nombre_archivo,
+        tipo_archivo=evi.tipo_archivo,
+        url_archivo=(
+            resolved_url
+            if resolved_url is not None
+            else resolve_evidence_url(evi.url_archivo)
+        ),
+        id_tratamiento=evi.id_tratamiento,
+    )
 
 
 def _obtener_estado_por_orden(orden: int) -> dict:
@@ -136,6 +154,7 @@ def _build_dispositivo_dto(
         nombre_objeto=objeto["nombre_objeto"] if objeto else "Objeto sin catálogo",
         marca=objeto["marca"] if objeto else "",
         modelo=objeto["modelo"] if objeto else "",
+        imagen_url=objeto.get("imagen_url") if objeto else None,
         id_categoria=d.id_categoria,
         nombre_categoria=cat["nombre_categoria"] if cat else "Sin Categoría",
         id_lote=d.id_lote,
@@ -207,7 +226,7 @@ def listar_dispositivos(session: SessionDep):
     evidencias_por_trat: dict = {}
     for evi in session.exec(select(ModelEvidencia)).all():
         evidencias_por_trat.setdefault(evi.id_tratamiento, []).append(
-            EvidenciaResponseDTO.model_validate(evi)
+            _to_evidencia_dto(evi)
         )
 
     ultimo_centro_por_disp: dict = {}
@@ -454,7 +473,7 @@ def obtener_detalle_trazabilidad(id_dispositivo: UUID, session: SessionDep):
         evis = session.exec(
             select(ModelEvidencia).where(ModelEvidencia.id_tratamiento == trat.id_tratamiento)
         ).all()
-        evidencias = [EvidenciaResponseDTO.model_validate(e) for e in evis]
+        evidencias = [_to_evidencia_dto(e) for e in evis]
 
     return DispositivoDetalleResponseDTO(
         id_dispositivo=d.id_dispositivo,
@@ -464,6 +483,7 @@ def obtener_detalle_trazabilidad(id_dispositivo: UUID, session: SessionDep):
         nombre_objeto=objeto["nombre_objeto"] if objeto else "",
         marca=objeto["marca"] if objeto else "",
         modelo=objeto["modelo"] if objeto else "",
+        imagen_url=objeto.get("imagen_url") if objeto else None,
         id_categoria=d.id_categoria,
         nombre_categoria=cat["nombre_categoria"] if cat else "",
         id_lote=d.id_lote,
@@ -609,6 +629,18 @@ def registrar_dispositivo(data: DispositivoCreateDTO, session: SessionDep):
         tipo_operacion="INSERT",
         detalle=f"Registro de dispositivo {nuevo.num_serie} ({objeto['nombre_objeto']}) en lote {lote.codigo_lote}",
         id_usuario=data.id_usuario,
+    )
+    publish_event(
+        event_type="DISPOSITIVO_REGISTRADO",
+        subject=f"EcoRAEE - Nuevo dispositivo RAEE {nuevo.num_serie}",
+        payload={
+            "id_dispositivo": str(nuevo.id_dispositivo),
+            "num_serie": nuevo.num_serie,
+            "objeto": objeto["nombre_objeto"],
+            "categoria": cat["nombre_categoria"],
+            "codigo_lote": lote.codigo_lote,
+            "centro": centro["nombre_centro"] if centro else "",
+        },
     )
 
     ult = session.exec(
@@ -857,6 +889,18 @@ def registrar_evaluacion_tecnica(data: EvaluacionCreateDTO, session: SessionDep)
         detalle=f"Evaluación técnica de equipo {disp.num_serie} -> {data.clasificacion_tecnica}",
         id_usuario=data.id_usuario_evaluador,
     )
+    publish_event(
+        event_type="EVALUACION_TECNICA_REGISTRADA",
+        subject=f"EcoRAEE - Evaluación {disp.num_serie}: {data.clasificacion_tecnica}",
+        payload={
+            "id_evaluacion": str(nueva_eval.id_evaluacion),
+            "id_dispositivo": str(disp.id_dispositivo),
+            "num_serie": disp.num_serie,
+            "clasificacion_tecnica": data.clasificacion_tecnica,
+            "condicion": cond["descripcion_condicion"],
+            "evaluador": evaluador["nombre"],
+        },
+    )
     return EvaluacionResponseDTO(
         id_evaluacion=nueva_eval.id_evaluacion,
         fecha_evaluacion=nueva_eval.fecha_evaluacion,
@@ -982,6 +1026,18 @@ def registrar_transferencia(data: TransferenciaCreateDTO, session: SessionDep):
         detalle=f"Transferencia de equipo {disp.num_serie}: {c_orig['codigo_centro']} -> {c_dest['codigo_centro']} ({data.estado_transferencia})",
         id_usuario=data.id_usuario,
     )
+    publish_event(
+        event_type="TRANSFERENCIA_REGISTRADA",
+        subject=f"EcoRAEE - Transferencia {disp.num_serie} ({data.estado_transferencia})",
+        payload={
+            "id_movimiento": str(mov.id_movimiento),
+            "id_dispositivo": str(disp.id_dispositivo),
+            "num_serie": disp.num_serie,
+            "centro_origen": c_orig["nombre_centro"],
+            "centro_destino": c_dest["nombre_centro"],
+            "estado_transferencia": mov.estado_transferencia,
+        },
+    )
     return TransferenciaResponseDTO(
         id_movimiento=mov.id_movimiento,
         fecha_movimiento=mov.fecha_movimiento,
@@ -1043,6 +1099,18 @@ def actualizar_estado_transferencia(
         tipo_operacion="UPDATE",
         detalle=f"Movimiento {id_movimiento} actualizado de '{estado_anterior}' a '{data.estado_transferencia}'",
         id_usuario=data.id_usuario,
+    )
+    publish_event(
+        event_type="TRANSFERENCIA_ACTUALIZADA",
+        subject=f"EcoRAEE - Transferencia actualizada a {data.estado_transferencia}",
+        payload={
+            "id_movimiento": str(mov.id_movimiento),
+            "id_dispositivo": str(mov.id_dispositivo),
+            "num_serie": disp.num_serie if disp else "",
+            "estado_anterior": estado_anterior,
+            "estado_transferencia": mov.estado_transferencia,
+            "centro_destino": c_dest["nombre_centro"] if c_dest else "",
+        },
     )
     return TransferenciaResponseDTO(
         id_movimiento=mov.id_movimiento,
@@ -1114,9 +1182,10 @@ def cerrar_trazabilidad_con_tratamiento(
             detail="Violación de RN-08: El cierre de trazabilidad requiere especificar resultado y destino final.",
         )
 
+    resolved_access_url: Optional[str] = None
     if archivo_evidencia and archivo_evidencia.filename:
         try:
-            nombre_archivo, tipo_archivo, url_archivo = upload_evidence_file(
+            nombre_archivo, tipo_archivo, url_archivo, resolved_access_url = upload_evidence_file(
                 file_obj=archivo_evidencia.file,
                 filename=archivo_evidencia.filename,
                 content_type=archivo_evidencia.content_type or "application/octet-stream",
@@ -1177,6 +1246,19 @@ def cerrar_trazabilidad_con_tratamiento(
         detalle=f"Cierre de trazabilidad de equipo {disp.num_serie} en destino '{destino.strip()}' con evidencia {tipo_archivo}",
         id_usuario=id_usuario,
     )
+    publish_event(
+        event_type="TRAZABILIDAD_CERRADA",
+        subject=f"EcoRAEE - Cierre de trazabilidad {disp.num_serie}",
+        payload={
+            "id_tratamiento": str(nuevo_trat.id_tratamiento),
+            "id_dispositivo": str(disp.id_dispositivo),
+            "num_serie": disp.num_serie,
+            "resultado": nuevo_trat.resultado,
+            "destino": nuevo_trat.destino,
+            "evidencia_archivo": nueva_evidencia.nombre_archivo,
+            "evidencia_tipo": nueva_evidencia.tipo_archivo,
+        },
+    )
 
     return TratamientoResponseDTO(
         id_tratamiento=nuevo_trat.id_tratamiento,
@@ -1184,6 +1266,6 @@ def cerrar_trazabilidad_con_tratamiento(
         destino=nuevo_trat.destino,
         fecha_cierre=nuevo_trat.fecha_cierre,
         id_dispositivo=nuevo_trat.id_dispositivo,
-        evidencias=[EvidenciaResponseDTO.model_validate(nueva_evidencia)],
+        evidencias=[_to_evidencia_dto(nueva_evidencia, resolved_url=resolved_access_url)],
     )
 

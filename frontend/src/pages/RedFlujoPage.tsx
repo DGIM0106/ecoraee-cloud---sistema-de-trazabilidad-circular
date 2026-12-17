@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   Network,
   Play,
@@ -7,6 +7,8 @@ import {
   Flame,
   ArrowRight,
   ShieldAlert,
+  MapPin,
+  ExternalLink,
 } from "lucide-react";
 import apiClient from "../api/client";
 import { CentroDTO, GrafoResumenDTO, MaxFlowResponseDTO, UUID } from "../types";
@@ -25,6 +27,7 @@ const RedFlujoPage: React.FC = () => {
   const [nodoOrigen, setNodoOrigen] = useState<UUID>("");
   const [nodoSumidero, setNodoSumidero] = useState<UUID>("");
   const [factorCap, setFactorCap] = useState<number>(1.0);
+  const [mapaFoco, setMapaFoco] = useState<"origen" | "destino">("origen");
 
   const [modalNodo, setModalNodo] = useState(false);
   const [modalArista, setModalArista] = useState(false);
@@ -127,6 +130,47 @@ const RedFlujoPage: React.FC = () => {
 
   const cuellosBotella =
     simulacionActiva?.flujo_por_arista?.filter((a) => a.saturada || a.en_corte_minimo) || [];
+
+  const resolverUbicacionNodo = useCallback(
+    (idNodo: UUID): { etiqueta: string; query: string } => {
+      const nodo = grafoData?.nodos?.find((n) => n.id_nodo === idNodo);
+      if (!nodo) {
+        return { etiqueta: "Quito, Ecuador", query: "Quito, Ecuador" };
+      }
+      const centro = centros.find((c) => c.id_centro === nodo.id_centro);
+      if (centro) {
+        const ciudad = centro.ciudad?.trim() || "Quito";
+        return {
+          etiqueta: `${centro.nombre_centro} (${centro.direccion})`,
+          query: `${centro.direccion}, ${ciudad}, Ecuador`,
+        };
+      }
+      const nombre = nodo.nombre_centro || nodo.tipo_nodo;
+      return {
+        etiqueta: nombre,
+        query: `${nombre}, Quito, Ecuador`,
+      };
+    },
+    [grafoData, centros]
+  );
+
+  const ubicacionOrigen = useMemo(
+    () => resolverUbicacionNodo(nodoOrigen),
+    [resolverUbicacionNodo, nodoOrigen]
+  );
+  const ubicacionDestino = useMemo(
+    () => resolverUbicacionNodo(nodoSumidero),
+    [resolverUbicacionNodo, nodoSumidero]
+  );
+
+  const mapEmbedQuery =
+    mapaFoco === "destino" ? ubicacionDestino.query : ubicacionOrigen.query;
+  const googleMapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+    mapEmbedQuery
+  )}&z=12&output=embed`;
+  const googleMapsDirUrl = `https://www.google.com/maps/dir/${encodeURIComponent(
+    ubicacionOrigen.query
+  )}/${encodeURIComponent(ubicacionDestino.query)}`;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -283,6 +327,80 @@ const RedFlujoPage: React.FC = () => {
             )}
           </div>
         )}
+      </div>
+
+      {/* Mapa de Google Maps de la Ruta Logística */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#EBF2EE] pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#1F2925] flex items-center gap-2">
+              <MapPin className="w-5 h-5 text-[#274C3D]" />
+              <span>Mapa Geográfico de Ruta Logística (Quito, Ecuador)</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Se actualiza dinámicamente según el Nodo Origen y Nodo Destino seleccionados en el simulador.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMapaFoco("origen")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                mapaFoco === "origen"
+                  ? "bg-[#274C3D] text-white"
+                  : "bg-[#F8FAF9] text-[#274C3D] border border-slate-200/80 hover:bg-[#EBF2EE]"
+              }`}
+            >
+              Ver Origen
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapaFoco("destino")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                mapaFoco === "destino"
+                  ? "bg-[#274C3D] text-white"
+                  : "bg-[#F8FAF9] text-[#274C3D] border border-slate-200/80 hover:bg-[#EBF2EE]"
+              }`}
+            >
+              Ver Destino
+            </button>
+            <a
+              href={googleMapsDirUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1E3B2F] text-emerald-300 hover:bg-[#274C3D] text-xs font-bold transition-colors shadow-xs"
+            >
+              <span>Abrir ruta en Google Maps</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div className="p-3 rounded-xl bg-[#F8FAF9] border border-slate-200/80">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] block">
+              Origen Seleccionado
+            </span>
+            <p className="font-semibold text-[#1F2925] mt-0.5 truncate">{ubicacionOrigen.etiqueta}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F8FAF9] border border-slate-200/80">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] block">
+              Destino Seleccionado
+            </span>
+            <p className="font-semibold text-[#1F2925] mt-0.5 truncate">{ubicacionDestino.etiqueta}</p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl overflow-hidden border border-slate-200/80 bg-[#EBF2EE] h-[340px]">
+          <iframe
+            title="Mapa Logístico EcoRAEE Quito"
+            src={googleMapsEmbedUrl}
+            className="w-full h-full border-0"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+        </div>
       </div>
 
       {/* Nodos y rutas */}

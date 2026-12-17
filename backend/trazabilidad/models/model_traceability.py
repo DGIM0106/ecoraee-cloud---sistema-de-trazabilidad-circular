@@ -84,6 +84,6 @@ class ModelEvidencia(SQLModel, table=True):
     id_evidencia: UUID = Field(default_factory=uuid4, primary_key=True)
     nombre_archivo: str = Field(max_length=150)
     tipo_archivo: str = Field(max_length=30)
-    url_archivo: str = Field(max_length=500)
+    url_archivo: str = Field(max_length=2048)
     id_tratamiento: UUID = Field(foreign_key="TRATAMIENTO.id_tratamiento")
 

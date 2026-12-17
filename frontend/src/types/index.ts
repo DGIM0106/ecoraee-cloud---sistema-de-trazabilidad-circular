@@ -67,6 +67,7 @@ export interface ObjetoDTO {
   modelo: string;
   descripcion?: string | null;
   peso_estimado_kg?: number | null;
+  imagen_url?: string | null;
   id_categoria: UUID;
   nombre_categoria: string;
   codigo_categoria: string;
@@ -79,6 +80,7 @@ export interface ObjetoCreateDTO {
   modelo: string;
   descripcion?: string | null;
   peso_estimado_kg?: number | null;
+  imagen_url?: string | null;
   id_categoria: UUID;
 }
 
@@ -141,6 +143,7 @@ export interface DispositivoDTO {
   nombre_objeto: string;
   marca: string;
   modelo: string;
+  imagen_url?: string | null;
   id_categoria: UUID;
   nombre_categoria: string;
   id_lote: UUID;
@@ -210,6 +213,7 @@ export interface DispositivoDetalleDTO {
   nombre_objeto: string;
   marca: string;
   modelo: string;
+  imagen_url?: string | null;
   id_categoria: UUID;
   nombre_categoria: string;
   id_lote: UUID;

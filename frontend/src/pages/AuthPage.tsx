@@ -1,193 +1,90 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Recycle, ShieldCheck, UserPlus, LogIn, ArrowRight } from "lucide-react";
+import { Recycle, Lock, Eye, EyeOff, LogIn } from "lucide-react";
 import apiClient from "../api/client";
-import { useAuth } from "../context/AuthContext";
-import { UserDTO, RolDTO, OrganizacionDTO, UUID } from "../types";
+import {
+  useAuth,
+  PANEL_ROUTES,
+  inferPanelFromRole,
+} from "../context/AuthContext";
+import type { UserDTO } from "../types";
 import Button from "../components/atoms/Button";
 import Input from "../components/atoms/Input";
 import FormField from "../components/molecules/FormField";
-import Avatar from "../components/atoms/Avatar";
 
 const AuthPage: React.FC = () => {
-  const { user, login, refreshUsers } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [correoLogin, setCorreoLogin] = useState(user?.correo || "anthony.romo@ecoraee.ec");
-  const [nombreReg, setNombreReg] = useState("");
-  const [correoReg, setCorreoReg] = useState("");
-  const [idOrgReg, setIdOrgReg] = useState<UUID>("");
-  const [idRolReg, setIdRolReg] = useState<UUID>("");
-
-  const [usersList, setUsersList] = useState<UserDTO[]>([]);
-  const [roles, setRoles] = useState<RolDTO[]>([]);
-  const [organizaciones, setOrganizaciones] = useState<OrganizacionDTO[]>([]);
+  const [correo, setCorreo] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [uRes, catRes] = await Promise.all([
-          apiClient.get<UserDTO[]>("/auth/users"),
-          apiClient.get("/catalogos/resumen"),
-        ]);
-        setUsersList(uRes.data || []);
-        const loadedRoles: RolDTO[] = catRes.data.roles || [];
-        const loadedOrgs: OrganizacionDTO[] = catRes.data.organizaciones || [];
-        setRoles(loadedRoles);
-        setOrganizaciones(loadedOrgs);
-        if (loadedOrgs.length > 0) setIdOrgReg(loadedOrgs[0].id_organizacion);
-        if (loadedRoles.length > 0) setIdRolReg(loadedRoles[0].id_rol);
-      } catch (err) {
-        console.error("Error cargando usuarios:", err);
-        setError("No se pudo conectar con la API para cargar usuarios.");
-      }
-    };
-    loadData();
-  }, []);
-
-  const handleSelectUser = (u: UserDTO) => {
-    login(u);
-    navigate("/");
-  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!correo.trim() || !password) {
+      setError("Ingresa tu correo electrónico y contraseña.");
+      return;
+    }
+
     try {
       setLoading(true);
       const res = await apiClient.post<{ message: string; user: UserDTO }>("/auth/login", {
-        correo: correoLogin.trim(),
+        correo: correo.trim(),
+        password,
       });
-      login(res.data.user);
-      navigate("/");
+      const loggedUser = res.data.user;
+      const targetPanel = inferPanelFromRole(loggedUser.nombre_rol);
+      login(loggedUser, targetPanel);
+      navigate(PANEL_ROUTES[targetPanel], { replace: true });
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          "No encontramos una cuenta con ese correo."
+          "Correo o contraseña incorrectos."
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!nombreReg.trim() || !correoReg.trim() || !idOrgReg || !idRolReg) {
-      setError("Por favor completa todos los campos del registro.");
-      return;
-    }
-    try {
-      setLoading(true);
-      const res = await apiClient.post<UserDTO>("/auth/register", {
-        nombre: nombreReg.trim(),
-        correo: correoReg.trim(),
-        id_organizacion: idOrgReg,
-        id_rol: idRolReg,
-      });
-      login(res.data);
-      await refreshUsers();
-      navigate("/");
-    } catch (err: any) {
-      setError(err.response?.data?.detail || "Error al crear el usuario.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-[#F8FAF9] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-[#1E3B2F] via-[#274C3D] to-[#173026] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-3">
-        <div className="w-14 h-14 rounded-2xl bg-[#274C3D] flex items-center justify-center text-white shadow-md mx-auto">
-          <Recycle className="w-8 h-8 text-emerald-300" />
+        <div className="w-16 h-16 rounded-2xl bg-white/10 border border-emerald-300/30 backdrop-blur-sm flex items-center justify-center text-white shadow-lg mx-auto">
+          <Recycle className="w-9 h-9 text-emerald-300" />
         </div>
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1F2925] tracking-tight">
-            EcoRAEE <span className="text-[#274C3D]">Cloud</span>
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200 bg-white/10 px-3 py-1 rounded-full border border-emerald-300/20 mb-2">
+            <Lock className="w-3 h-3" />
+            Acceso Autenticado
+          </span>
+          <h1 className="text-3xl font-black text-white tracking-tight">
+            EcoRAEE <span className="text-emerald-300">Cloud</span>
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">
-            Plataforma de gestión y trazabilidad de residuos electrónicos
+          <p className="text-xs text-emerald-100/80 font-medium mt-1">
+            Inicia sesión para acceder a la plataforma de trazabilidad circular RAEE
           </p>
         </div>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-4xl space-y-8">
-        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#274C3D] bg-[#EBF2EE] px-2.5 py-0.5 rounded-lg border border-[#C5D8CF]">
-                Acceso rápido
-              </span>
-              <h2 className="text-base font-bold text-[#1F2925] mt-1">
-                Selecciona un Actor para Iniciar Sesión Directa
-              </h2>
+      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-2xl space-y-6">
+          <div className="flex items-center gap-2.5 border-b border-[#EBF2EE] pb-4">
+            <div className="w-9 h-9 rounded-xl bg-[#EBF2EE] text-[#274C3D] flex items-center justify-center">
+              <LogIn className="w-4 h-4" />
             </div>
-            <ShieldCheck className="w-5 h-5 text-[#274C3D]" />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {usersList.slice(0, 6).map((u) => {
-              const isSelected = user?.id_usuario === u.id_usuario;
-              return (
-                <button
-                  key={u.id_usuario}
-                  onClick={() => handleSelectUser(u)}
-                  className={`p-4 rounded-2xl text-left border transition-all cursor-pointer space-y-2 ${
-                    isSelected
-                      ? "bg-[#EBF2EE] border-[#274C3D] ring-2 ring-[#274C3D]/20 shadow-xs"
-                      : "bg-[#F8FAF9] border-slate-200/80 shadow-xs hover:border-[#274C3D] hover:bg-white"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Avatar name={u.nombre} size="sm" />
-                    <div>
-                      <h3 className="text-xs font-bold text-[#1F2925] leading-tight">
-                        {u.nombre}
-                      </h3>
-                      <p className="text-[10px] text-slate-500 font-mono truncate max-w-[150px]">
-                        {u.correo}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-1 border-t border-slate-200/80 flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-[#274C3D] truncate">
-                      {u.nombre_rol}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#274C3D] shrink-0" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-xs max-w-lg mx-auto space-y-6">
-          <div className="flex items-center justify-center gap-2 border-b border-[#EBF2EE] pb-4">
-            <button
-              onClick={() => setMode("login")}
-              className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                mode === "login"
-                  ? "bg-[#274C3D] text-white shadow-xs"
-                  : "text-slate-600 hover:text-[#274C3D]"
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Ingresar por Correo</span>
-            </button>
-            <button
-              onClick={() => setMode("register")}
-              className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                mode === "register"
-                  ? "bg-[#274C3D] text-white shadow-xs"
-                  : "text-slate-600 hover:text-[#274C3D]"
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Registrar Nuevo Usuario</span>
-            </button>
+            <div>
+              <h2 className="text-base font-bold text-[#1F2925] leading-tight">
+                Iniciar Sesión
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Ingresa tus credenciales registradas
+              </p>
+            </div>
           </div>
 
           {error && (
@@ -196,84 +93,58 @@ const AuthPage: React.FC = () => {
             </div>
           )}
 
-          {mode === "login" ? (
-            <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
-              <FormField label="Correo Electrónico Institucional">
+          <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
+            <FormField label="Correo Electrónico">
+              <Input
+                type="email"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+                placeholder="usuario@ecoraee.ec"
+                autoComplete="email"
+                required
+              />
+            </FormField>
+
+            <FormField label="Contraseña">
+              <div className="relative">
                 <Input
-                  type="email"
-                  value={correoLogin}
-                  onChange={(e) => setCorreoLogin(e.target.value)}
-                  placeholder="ejemplo@ecoraee.ec"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="pr-10"
                   required
                 />
-              </FormField>
-
-              <Button type="submit" variant="primary" size="md" isLoading={loading} className="w-full">
-                Iniciar Sesión
-              </Button>
-            </form>
-          ) : (
-            <form onSubmit={handleRegisterSubmit} className="space-y-4 text-xs">
-              <FormField label="Nombre Completo">
-                <Input
-                  value={nombreReg}
-                  onChange={(e) => setNombreReg(e.target.value)}
-                  placeholder="Ej: Anthony Romo"
-                  required
-                />
-              </FormField>
-
-              <FormField label="Correo Electrónico">
-                <Input
-                  type="email"
-                  value={correoReg}
-                  onChange={(e) => setCorreoReg(e.target.value)}
-                  placeholder="anthony.romo@ecoraee.ec"
-                  required
-                />
-              </FormField>
-
-              <FormField label="Organización Jurídica">
-                <select
-                  value={idOrgReg}
-                  onChange={(e) => setIdOrgReg(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#274C3D] cursor-pointer"
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                 >
-                  {organizaciones.map((o) => (
-                    <option key={o.id_organizacion} value={o.id_organizacion}>
-                      {o.razon_social} (RUC: {o.ruc})
-                    </option>
-                  ))}
-                </select>
-              </FormField>
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </FormField>
 
-              <FormField label="Rol Funcional">
-                <select
-                  value={idRolReg}
-                  onChange={(e) => setIdRolReg(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200/80 text-slate-800 text-xs rounded-xl focus:border-[#274C3D] outline-none"
-                >
-                  {roles.map((r) => (
-                    <option key={r.id_rol} value={r.id_rol}>
-                      {r.nombre_rol}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              isLoading={loading}
+              className="w-full mt-2"
+            >
+              Ingresar a EcoRAEE Cloud
+            </Button>
+          </form>
 
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                isLoading={loading}
-                className="w-full"
-              >
-                Crear e Iniciar Sesión
-              </Button>
-            </form>
-          )}
+          <p className="text-[11px] text-center text-slate-400 pt-2 border-t border-[#EBF2EE]">
+            El registro de nuevos usuarios es gestionado desde el Panel Administrativo.
+          </p>
         </div>
       </div>
     </div>

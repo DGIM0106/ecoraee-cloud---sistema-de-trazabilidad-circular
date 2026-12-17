@@ -118,15 +118,15 @@ red (8004)            --> autenticar, catalogos, trazabilidad, auditoria
 
 - Manejo explícito de errores HTTP: un `404` remoto se propaga como entidad inexistente en las validaciones de dominio, mientras que fallos de red/timeout devuelven `503 Service Unavailable` o `502 Bad Gateway`.
 - El envío de eventos de auditoría es tolerante a fallos temporales (`best-effort` con timeout configurable `HTTP_TIMEOUT_SECONDS`) para que los servicios puedan operar de manera independiente.
-- No se incorporó SQS ni SNS dado que la arquitectura actual realiza consultas y validaciones síncronas directas de respuesta inmediata.
+- **Comunicación desacoplada con Amazon SNS (síncrona vía `boto3`):** `trazabilidad/services/sns_service.py` y `red/services/sns_service.py` publican eventos de dominio (`DISPOSITIVO_REGISTRADO`, `SOLICITUD_CREADA`, `SOLICITUD_ACTUALIZADA`, `LOTE_CREADO`, `EVALUACION_TECNICA_REGISTRADA`, `TRANSFERENCIA_REGISTRADA`, `TRAZABILIDAD_CERRADA`, `ALERTA_OPERATIVA_CREADA`, `ESCENARIO_FLUJO_GUARDADO`) mediante `boto3.client("sns").publish(...)` cuando `SNS_TOPIC_ARN` está configurado, manteniendo programación 100% síncrona y tolerancia a fallos (`best-effort`).
 
 ---
 
 ## 6. Almacenamiento en Amazon S3 (`trazabilidad`)
 
 El servicio `backend/trazabilidad/services/s3_service.py` opera exclusivamente con `boto3` síncrono (sin almacenamiento en disco dentro del contenedor):
-- **Subida:** `POST /dispositivos/tratamientos` sube archivos permitidos (`PDF`, `JPG`, `PNG`, `DOCX`) a `s3://<AWS_BUCKET_EVIDENCIAS>/<S3_PREFIX>/<id_dispositivo>/evidencia_<uuid>.<ext>`.
-- **Consulta:** `GET /dispositivos/evidencias/{id_evidencia}` verifica el objeto con `head_object` y retorna una URL presignada vigente (o URL de CloudFront si `S3_USE_PRESIGNED_URLS=false` y `CLOUDFRONT_EVIDENCIAS_URL` está configurado).
+- **Subida:** `POST /dispositivos/tratamientos` sube archivos permitidos (`PDF`, `JPG`, `PNG`, `DOCX`) a `s3://<AWS_BUCKET_EVIDENCIAS>/<S3_PREFIX>/<id_dispositivo>/evidencia_<uuid>.<ext>`, persiste la clave S3 compacta (`s3_key`) en BD para evitar truncamientos de URLs presignadas con STS y retorna una URL de acceso presignada vigente (o CloudFront).
+- **Consulta:** `GET /dispositivos/`, `GET /dispositivos/{id_dispositivo}` y `GET /dispositivos/evidencias/{id_evidencia}` resuelven dinámicamente una URL presignada vigente (o URL de CloudFront si `S3_USE_PRESIGNED_URLS=false` y `CLOUDFRONT_EVIDENCIAS_URL` está configurado).
 - **Eliminación:** `DELETE /dispositivos/evidencias/{id_evidencia}` y `DELETE /dispositivos/{id_dispositivo}` eliminan el objeto en S3 mediante `delete_object`.
 - **Autenticación AWS:** prioriza el **ECS IAM Task Role** (cadena de credenciales estándar de `boto3`); las variables `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` se dejan vacías en producción.
 
@@ -139,7 +139,7 @@ El servicio `backend/trazabilidad/services/s3_service.py` opera exclusivamente c
 - Ningún archivo versionado contiene credenciales reales.
 - Separación clara entre:
   - **Desarrollo local:** puertos `8001-8005`, URLs internas `http://<servicio>:<puerto>` en la red Docker `ecoraee-network` y `.env` local (ignorado por Git).
-  - **Producción AWS ECS:** credenciales de RDS y `JWT_SECRET_KEY` inyectadas desde AWS Secrets Manager, permisos S3 mediante IAM Task Role y URLs internas resueltas mediante ECS Service Connect / AWS Cloud Map.
+  - **Producción AWS ECS:** credenciales de RDS inyectadas desde AWS Secrets Manager, permisos S3/SNS mediante IAM Task Roles y URLs internas resueltas mediante ECS Service Connect / AWS Cloud Map.
 
 ---
 
@@ -201,8 +201,8 @@ docker compose up --build autenticar
 ### Tareas pendientes de aprovisionamiento manual en AWS
 1. Crear los 5 repositorios en Amazon ECR y publicar las imágenes.
 2. Configurar la VPC, subredes privadas/públicas y Security Groups para ALB, ECS Fargate y RDS.
-3. Registrar los secretos de RDS y `JWT_SECRET_KEY` en AWS Secrets Manager.
-4. Crear los buckets S3 (`<S3_BUCKET_EVIDENCIAS>` y `<S3_BUCKET_FRONTEND>`) y la distribución de Amazon CloudFront.
-5. Crear los roles IAM (`ecsTaskExecutionRole` y Task Role de mínimo privilegio para `trazabilidad`).
+3. Registrar los secretos de RDS en AWS Secrets Manager.
+4. Crear los buckets S3 (`<S3_BUCKET_EVIDENCIAS>` y `<S3_BUCKET_FRONTEND>`), el tópico de Amazon SNS (`<SNS_TOPIC_ARN>`) y la distribución de Amazon CloudFront.
+5. Crear los roles IAM (`ecsTaskExecutionRole`, Task Role S3+SNS para `trazabilidad` y Task Role SNS para `red`).
 6. Crear los 5 Log Groups en CloudWatch, las 5 Task Definitions, el ALB con reglas de enrutamiento por ruta y los 5 ECS Services en Fargate.
 

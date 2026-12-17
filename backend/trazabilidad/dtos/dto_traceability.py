@@ -175,6 +175,7 @@ class DispositivoResponseDTO(BaseDTO):
     nombre_objeto: str
     marca: str
     modelo: str
+    imagen_url: Optional[str] = None
     id_categoria: UUID
     nombre_categoria: str
     id_lote: UUID
@@ -201,6 +202,7 @@ class DispositivoDetalleResponseDTO(BaseDTO):
     nombre_objeto: str
     marca: str
     modelo: str
+    imagen_url: Optional[str] = None
     id_categoria: UUID
     nombre_categoria: str
     id_lote: UUID

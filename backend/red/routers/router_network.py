@@ -45,6 +45,7 @@ from services.http_client import (
     fetch_resumen_trazabilidad,
     fetch_usuarios,
 )
+from services.sns_service import publish_event
 
 red = APIRouter(prefix="/red", tags=["Modelo Matemático de Red y Reportes"])
 
@@ -195,6 +196,17 @@ def ejecutar_simulacion_flujo(data: MaxFlowRequestDTO, session: SessionDep):
         session.commit()
         session.refresh(esc_obj)
         resultado["escenario_guardado"] = EscenarioResponseDTO.model_validate(esc_obj).model_dump()
+        publish_event(
+            event_type="ESCENARIO_FLUJO_GUARDADO",
+            subject=f"EcoRAEE - Escenario de flujo {esc_obj.codigo_escenario}",
+            payload={
+                "id_escenario": str(esc_obj.id_escenario),
+                "codigo_escenario": esc_obj.codigo_escenario,
+                "flujo_maximo": resultado["flujo_maximo"],
+                "factor_capacidad": data.factor_capacidad,
+                "capacidad_corte_minimo": resultado["corte_minimo"]["capacidad_corte"],
+            },
+        )
 
     return MaxFlowResponseDTO.model_validate(resultado)
 
@@ -466,6 +478,17 @@ def crear_alerta(data: AlertaCreateDTO, session: SessionDep):
     session.add(alerta)
     session.commit()
     session.refresh(alerta)
+    publish_event(
+        event_type="ALERTA_OPERATIVA_CREADA",
+        subject=f"EcoRAEE - Alerta [{alerta.nivel_criticidad}] en {centro['nombre_centro']}",
+        payload={
+            "id_alerta": str(alerta.id_alerta),
+            "nivel_criticidad": alerta.nivel_criticidad,
+            "estado_alerta": alerta.estado_alerta,
+            "mensaje": alerta.mensaje,
+            "centro": centro["nombre_centro"],
+        },
+    )
     return AlertaResponseDTO(
         id_alerta=alerta.id_alerta,
         fecha_generacion=alerta.fecha_generacion,
@@ -496,6 +519,17 @@ def actualizar_alerta(id_alerta: UUID, data: AlertaUpdateDTO, session: SessionDe
     session.commit()
     session.refresh(alerta)
     centro = fetch_centro_by_id(alerta.id_centro)
+    publish_event(
+        event_type="ALERTA_OPERATIVA_ACTUALIZADA",
+        subject=f"EcoRAEE - Alerta actualizada a {alerta.estado_alerta}",
+        payload={
+            "id_alerta": str(alerta.id_alerta),
+            "nivel_criticidad": alerta.nivel_criticidad,
+            "estado_alerta": alerta.estado_alerta,
+            "mensaje": alerta.mensaje,
+            "centro": centro["nombre_centro"] if centro else "",
+        },
+    )
     return AlertaResponseDTO(
         id_alerta=alerta.id_alerta,
         fecha_generacion=alerta.fecha_generacion,

@@ -59,8 +59,12 @@ def build_database_url() -> URL:
         user = os.getenv("LOCAL_DB_USER", "sa").strip()
         password = (
             os.getenv("LOCAL_DB_PASSWORD", "").strip()
-            or os.getenv("LOCAL_MSSQL_SA_PASSWORD", "EcoRaeeLocal#2026").strip()
+            or os.getenv("LOCAL_MSSQL_SA_PASSWORD", "").strip()
         )
+        if not password:
+            raise RuntimeError(
+                "Configuracion local SQL Server incompleta. Define LOCAL_DB_PASSWORD o LOCAL_DATABASE_URL en .env."
+            )
         return make_url(_build_mssql_url(host, port, db_name, user, password))
 
     aws_direct = (
@@ -140,7 +144,7 @@ def ensure_database_exists() -> None:
 
 
 def create_all_tables() -> None:
-    retries = int(os.getenv("DB_STARTUP_RETRIES", "10" if get_app_env() == "local" else "1"))
+    retries = int(os.getenv("DB_STARTUP_RETRIES", "10" if get_app_env() == "local" else "5"))
     delay = float(os.getenv("DB_STARTUP_RETRY_DELAY", "3"))
     last_error: Optional[Exception] = None
 
@@ -148,6 +152,14 @@ def create_all_tables() -> None:
         try:
             ensure_database_exists()
             SQLModel.metadata.create_all(engine)
+            if build_database_url().drivername.startswith("mssql"):
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            "IF COL_LENGTH('OBJETO', 'imagen_url') IS NULL "
+                            "BEGIN ALTER TABLE [OBJETO] ADD [imagen_url] NVARCHAR(2048) NULL; END"
+                        )
+                    )
             return
         except Exception as exc:
             last_error = exc

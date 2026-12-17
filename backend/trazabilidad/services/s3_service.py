@@ -114,6 +114,8 @@ def extract_s3_key(file_url_or_key: str) -> str:
     parsed = urlparse(file_url_or_key)
     if not parsed.scheme:
         return file_url_or_key.lstrip("/")
+    if parsed.scheme == "s3":
+        return parsed.path.lstrip("/")
 
     clean_path = parsed.path.lstrip("/")
     cfg = _get_s3_config()
@@ -123,12 +125,49 @@ def extract_s3_key(file_url_or_key: str) -> str:
     return clean_path
 
 
+def _is_managed_s3_reference(file_url_or_key: str, cfg: Dict[str, Any]) -> bool:
+    if not file_url_or_key:
+        return False
+    parsed = urlparse(file_url_or_key)
+    if not parsed.scheme or parsed.scheme == "s3":
+        return True
+
+    host = (parsed.netloc or "").lower()
+    bucket = (cfg["bucket"] or "").lower()
+    cloudfront_host = urlparse(cfg["cloudfront_url"]).netloc.lower() if cfg["cloudfront_url"] else ""
+
+    if cloudfront_host and host == cloudfront_host:
+        return True
+    if bucket and (host.startswith(f"{bucket}.s3") or parsed.path.lstrip("/").lower().startswith(f"{bucket}/")):
+        return True
+    return False
+
+
+def resolve_evidence_url(file_url_or_key: str, s3_client=None) -> str:
+    if not file_url_or_key:
+        return ""
+
+    cfg = _get_s3_config()
+    if not cfg["bucket"] or not _is_managed_s3_reference(file_url_or_key, cfg):
+        return file_url_or_key
+
+    s3_key = extract_s3_key(file_url_or_key)
+    if not s3_key:
+        return file_url_or_key
+
+    try:
+        return build_public_or_presigned_url(s3_key, s3_client=s3_client)
+    except (BotoCoreError, ClientError, NoCredentialsError, RuntimeError) as exc:
+        logger.warning("No se pudo resolver URL de acceso S3 para '%s': %s", s3_key, exc)
+        return file_url_or_key
+
+
 def upload_evidence_file(
     file_obj: BinaryIO,
     filename: str,
     content_type: str,
     id_dispositivo: Optional[str] = None,
-) -> Tuple[str, str, str]:
+) -> Tuple[str, str, str, str]:
     cfg = _get_s3_config()
     bucket = cfg["bucket"]
     if not bucket:
@@ -155,13 +194,13 @@ def upload_evidence_file(
         ) from exc
 
     try:
-        file_url = build_public_or_presigned_url(s3_key, s3_client=s3_client)
+        access_url = build_public_or_presigned_url(s3_key, s3_client=s3_client)
     except (BotoCoreError, ClientError, NoCredentialsError) as exc:
         raise RuntimeError(
             f"Archivo subido pero falló la generación de URL en S3 ({bucket}/{s3_key}): {exc}"
         ) from exc
 
-    return unique_filename, tipo_archivo, file_url
+    return unique_filename, tipo_archivo, s3_key, access_url
 
 
 def get_evidence_access_info(file_url_or_key: str) -> Dict[str, Any]:

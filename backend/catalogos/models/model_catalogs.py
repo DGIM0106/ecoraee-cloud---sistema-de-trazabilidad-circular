@@ -43,6 +43,7 @@ class ModelObjeto(SQLModel, table=True):
     modelo: str = Field(max_length=60)
     descripcion: Optional[str] = Field(default=None, max_length=250)
     peso_estimado_kg: Optional[Decimal] = Field(default=None, max_digits=8, decimal_places=2)
+    imagen_url: Optional[str] = Field(default=None, max_length=2048)
     id_categoria: UUID = Field(foreign_key="CATEGORIA.id_categoria")
 
 

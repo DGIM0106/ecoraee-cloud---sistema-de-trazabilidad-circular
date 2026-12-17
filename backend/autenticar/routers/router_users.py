@@ -17,6 +17,11 @@ from dtos.dto_users import (
     LoginResponseDTO,
 )
 from services.audit_client import registrar_auditoria
+from services.password_service import (
+    get_default_seed_password,
+    hash_password,
+    verify_password,
+)
 
 auth = APIRouter(prefix="/auth", tags=["Autenticación y Usuarios"])
 
@@ -59,7 +64,23 @@ def login_usuario(session: SessionDep, data: UsuarioLoginDTO):
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="El correo ingresado no se encuentra registrado en EcoRAEE Cloud.",
+            detail="Correo o contraseña incorrectos.",
+        )
+
+    if user.password_hash:
+        valid = verify_password(data.password, user.password_hash)
+    else:
+        valid = data.password == get_default_seed_password()
+        if valid:
+            user.password_hash = hash_password(data.password)
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Correo o contraseña incorrectos.",
         )
 
     return LoginResponseDTO(
@@ -90,6 +111,7 @@ def _crear_usuario_impl(session: SessionDep, data: UsuarioCreateDTO) -> UsuarioR
     nuevo = ModelUsuario(
         nombre=data.nombre.strip(),
         correo=correo_clean,
+        password_hash=hash_password(data.password),
         id_organizacion=data.id_organizacion,
         id_rol=data.id_rol,
     )
@@ -144,6 +166,8 @@ def actualizar_usuario(id_usuario: UUID, data: UsuarioUpdateDTO, session: Sessio
         if not session.get(ModelRol, data.id_rol):
             raise HTTPException(status_code=404, detail="Rol no encontrado.")
         user.id_rol = data.id_rol
+    if data.password is not None:
+        user.password_hash = hash_password(data.password)
 
     session.add(user)
     session.commit()

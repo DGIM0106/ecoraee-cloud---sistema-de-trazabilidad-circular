@@ -1,8 +1,9 @@
 import logging
 import os
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import models  # noqa: F401
 from MyDBContext import check_db_connection, create_all_tables, get_app_env, get_database_name
@@ -62,14 +63,17 @@ def root():
 @app.get("/health")
 def health_check():
     db_ok, db_error = check_db_connection()
-    return {
+    payload = {
         "servicio": "auditoria",
         "environment": get_app_env(),
         "database_name": get_database_name(),
-        "status": "healthy" if db_ok else "degraded",
+        "status": "healthy" if db_ok else "unhealthy",
         "database": "connected" if db_ok else "error",
         "database_error": db_error,
     }
+    if not db_ok:
+        return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=payload)
+    return payload
 
 
 if __name__ == "__main__":
